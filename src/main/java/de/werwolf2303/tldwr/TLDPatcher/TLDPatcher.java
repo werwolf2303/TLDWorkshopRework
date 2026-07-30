@@ -47,21 +47,8 @@ public class TLDPatcher {
                     PublicValues.tldUserPath = promptUserForManualPathSelection("Unknown Operating System! Please select the The Long Drive inside the Documents folder", null, "settings.tldc");
                     PublicValues.steamPath = promptUserForManualPathSelection("Unknown Operating System! Please select the Steam install directory that manages The Long Drive", null, "steamapps");
             }
-            try {
-                tldPatcherPathConfigPath.getParentFile().mkdir();
-                tldPatcherPathConfigPath.createNewFile();
-                FileWriter writer = new FileWriter(tldPatcherPathConfigPath);
-                JSONObject root = new JSONObject();
-                root.put("TLDPath", PublicValues.tldPath);
-                root.put("TLDUserPath", PublicValues.tldUserPath);
-                root.put("SteamPath", PublicValues.steamPath);
-                writer.write(root.toString());
-                writer.close();
-                logger.info("Created patcher path config and wrote defaults");
-            } catch (IOException e) {
-                e.printStackTrace();
-                JOptionPane.showMessageDialog(null, "Failed to create path config");
-            }
+            savePaths();
+            logger.info("Created patcher path config and wrote defaults");
         }else{
             try {
                 JSONObject root = new JSONObject(IOUtils.toString(Files.newInputStream(tldPatcherPathConfigPath.toPath()), Charset.defaultCharset()));
@@ -372,8 +359,8 @@ public class TLDPatcher {
         File tldUserPath = new File(System.getProperty("user.home"), "Documents\\TheLongDrive");
 
         if(!tldUserPath.exists()) {
-            JOptionPane.showMessageDialog(null, "Please start The Long Drive once");
-            System.exit(-1);
+            logger.warning("TLD user path not found at default location. Prompting user for manual selection...");
+            PublicValues.tldUserPath = promptUserForManualPathSelection("Please select The Long Drive folder inside your Documents folder", null, "settings.tldc");
             return;
         }
 
@@ -385,8 +372,9 @@ public class TLDPatcher {
         File protonPath = new File(PublicValues.steamPath, "steamapps/compatdata/1017180/pfx/drive_c/users/steamuser/Documents/TheLongDrive");
 
         if(!protonPath.exists()) {
-            JOptionPane.showMessageDialog(null, "Please start The Long Drive once to create the proton prefix");
-            System.exit(-1);
+            logger.warning("TLD user path not found at default location. Prompting user for manual selection...");
+            PublicValues.tldUserPath = promptUserForManualPathSelection("Please select The Long Drive folder inside your Documents folder", null, "settings.tldc");
+            return;
         }
 
         PublicValues.tldUserPath = protonPath.getAbsolutePath();
@@ -399,8 +387,9 @@ public class TLDPatcher {
         File tldUserPath = new File(new File(PublicValues.steamPath).getParentFile().getParentFile(), "users/crossover/Documents/TheLongDrive");
 
         if(!tldUserPath.exists()) {
-            JOptionPane.showMessageDialog(null, "Please start The Long Drive once");
-            System.exit(-1);
+            logger.warning("TLD user path not found at default location. Prompting user for manual selection...");
+            PublicValues.tldUserPath = promptUserForManualPathSelection("Please select The Long Drive folder inside your Documents folder", null, "settings.tldc");
+            return;
         }
 
         PublicValues.tldUserPath = tldUserPath.getAbsolutePath();
@@ -437,12 +426,13 @@ public class TLDPatcher {
                 PublicValues.tldPath = tldPath.getAbsolutePath();
             }
             if(!foundTLD) {
-                throw new IOException("Game not installed");
+                logger.warning("The Long Drive not found in Steam libraries. Prompting user for manual selection...");
+                PublicValues.tldPath = promptUserForManualPathSelection("The Long Drive not found! Please select the game folder", null, "TheLongDrive_Data");
             }
         } catch (IOException e) {
             e.printStackTrace();
-            JOptionPane.showMessageDialog(null, "Didn't find The Long Drive! Is it installed?");
-            System.exit(-1);
+            logger.warning("Failed to read Steam libraries. Prompting user for manual selection...");
+            PublicValues.tldPath = promptUserForManualPathSelection("The Long Drive not found! Please select the game folder", null, "TheLongDrive_Data");
         }
         logger.info("Found tld path: " + PublicValues.tldPath);
     }
@@ -531,7 +521,7 @@ public class TLDPatcher {
         return steamInstalls.get(userFriendlyNames.indexOf((String) userSelection));
     }
 
-    private String promptUserForManualPathSelection(String title, JFrame parent, String searchForInside) {
+    public static String promptUserForManualPathSelection(String title, JFrame parent, String searchForInside) {
         JFileChooser fileChooser = new JFileChooser();
         fileChooser.setDialogTitle(title);
         fileChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
@@ -551,5 +541,36 @@ public class TLDPatcher {
         }
 
         return fileChooser.getSelectedFile().getAbsolutePath();
+    }
+
+    public static void selectGamePath() {
+        String newPath = promptUserForManualPathSelection("Please select The Long Drive game folder", null, "TheLongDrive_Data");
+        PublicValues.tldPath = newPath;
+        savePaths();
+        JOptionPane.showMessageDialog(null, "Game path updated to:\n" + newPath);
+    }
+
+    public static void selectUserPath() {
+        String newPath = promptUserForManualPathSelection("Please select The Long Drive folder inside your Documents folder", null, "settings.tldc");
+        PublicValues.tldUserPath = newPath;
+        savePaths();
+        JOptionPane.showMessageDialog(null, "Mods path updated to:\n" + newPath);
+    }
+
+    public static void savePaths() {
+        File pathConfig = new File(System.getProperty("user.home"), "TLDWR" + File.separator + "path.json");
+        try {
+            pathConfig.getParentFile().mkdirs();
+            JSONObject root = new JSONObject();
+            root.put("TLDPath", PublicValues.tldPath);
+            root.put("TLDUserPath", PublicValues.tldUserPath);
+            root.put("SteamPath", PublicValues.steamPath);
+            FileWriter writer = new FileWriter(pathConfig);
+            writer.write(root.toString());
+            writer.close();
+        } catch (IOException e) {
+            e.printStackTrace();
+            JOptionPane.showMessageDialog(null, "Failed to save path config");
+        }
     }
 }
