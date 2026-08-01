@@ -6,7 +6,6 @@ import com.intellij.uiDesigner.core.Spacer;
 import de.werwolf2303.tldwr.Events;
 import de.werwolf2303.tldwr.PublicValues;
 import de.werwolf2303.tldwr.TLDWREvents;
-import de.werwolf2303.tldwr.config.ConfigValues;
 import de.werwolf2303.tldwr.swingextensions.ModDisplay;
 import de.werwolf2303.tldwr.swingextensions.ModDisplayModule;
 import de.werwolf2303.tldwr.workshop.WorkshopAPI;
@@ -69,7 +68,7 @@ public class MyModsFrame {
 
         modDisplayScrollPanel.setHorizontalScrollBarPolicy(ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
 
-        itemsPerPage.setValue(PublicValues.config.getInt(ConfigValues.numberOfModsPerPage.name));
+        itemsPerPage.setValue(PublicValues.workshopConfig.numberOfModsPerPage);
 
         itemsPerPage.addChangeListener(new ChangeListener() {
             @Override

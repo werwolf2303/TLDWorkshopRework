@@ -25,22 +25,22 @@ package de.werwolf2303.tldwr.vdfParser;
  *
  */
 
-import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
-import org.json.JSONTokener;
-
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonSyntaxException;
 import java.util.*;
 
 /**
  * Provides static methods to convert a file from the Valve Data Format (VDF) to
- * an equivalent JSON representation.
+ * an equivalent JSON representation using GSON.
  *
  * Support is basic and disgusting. It also makes certain assumptions of the
  * file (e.g., it assumes every odd-numbered string is a key, while the string
  * to its right is its corresponding value.
  *
  * @author nosoop < nosoop at users.noreply.github.com >
+ * Converted to GSON
  */
 public class VDF {
 
@@ -72,64 +72,157 @@ public class VDF {
     public static final char NEWLINE = '\n';
 
     /**
-     * Attempts to convert what is assumed to be a JSONTokener containing a
-     * String with VDF text into the JSON format.
-     *
-     * @param x A JsonTokener instantiated with VDF data.
-     * @param convertArrays Whether or not to convert VDF-formatted arrays into
-     * JSONArrays.
-     * @return A JSON representation of the assumed-VDF data.
-     * @throws JSONException Parse exception?
+     * Simple tokenizer for VDF parsing
      */
-    public static JSONObject toJSONObject(JSONTokener x, boolean convertArrays)
-            throws JSONException {
-        JSONObject jo = new JSONObject();
+    private static class VDFTokenizer {
+        private String input;
+        private int pos = 0;
 
-        while (x.more()) {
-            char c = x.nextClean();
+        public VDFTokenizer(String input) {
+            this.input = input;
+        }
+
+        public boolean hasMore() {
+            return pos < input.length();
+        }
+
+        public char next() {
+            return input.charAt(pos++);
+        }
+
+        public char peek() {
+            if (pos < input.length()) {
+                return input.charAt(pos);
+            }
+            return '\0';
+        }
+
+        public char nextClean() {
+            while (hasMore()) {
+                char c = next();
+                if (c > ' ') {
+                    return c;
+                }
+            }
+            return '\0';
+        }
+
+        public String nextString(char delimiter) throws JsonSyntaxException {
+            StringBuilder sb = new StringBuilder();
+            while (hasMore()) {
+                char c = next();
+                if (c == delimiter) {
+                    return sb.toString();
+                } else if (c == BACK_SLASH) {
+                    if (hasMore()) {
+                        char escaped = next();
+                        switch (escaped) {
+                            case 'n':
+                                sb.append('\n');
+                                break;
+                            case 't':
+                                sb.append('\t');
+                                break;
+                            case '\\':
+                            case '\"':
+                                sb.append(escaped);
+                                break;
+                            default:
+                                throw new JsonSyntaxException("Unexpected escape sequence: \\" + escaped);
+                        }
+                    }
+                } else {
+                    sb.append(c);
+                }
+            }
+            throw new JsonSyntaxException("Unterminated string");
+        }
+
+        public void skipTo(char c) {
+            while (hasMore() && next() != c) {
+                // continue
+            }
+        }
+
+        public int getPosition() {
+            return pos;
+        }
+    }
+
+    /**
+     * Attempts to convert what is assumed to be a String containing VDF text
+     * into the JSON format.
+     *
+     * @param string Input data, assumed to be in the Valve Data Format.
+     * @param convertArrays Whether or not to convert VDF-formatted arrays into
+     * JsonArrays.
+     * @return A JSON representation of the assumed-VDF data.
+     * @throws JsonSyntaxException Parse exception
+     */
+    public static JsonObject toJsonObject(String string, boolean convertArrays)
+            throws JsonSyntaxException {
+        return toJsonObject(new VDFTokenizer(string), convertArrays);
+    }
+
+    /**
+     * Attempts to convert what is assumed to be a VDFTokenizer containing
+     * VDF text into the JSON format.
+     *
+     * @param tokenizer A VDFTokenizer instantiated with VDF data.
+     * @param convertArrays Whether or not to convert VDF-formatted arrays into
+     * JsonArrays.
+     * @return A JSON representation of the assumed-VDF data.
+     * @throws JsonSyntaxException Parse exception
+     */
+    private static JsonObject toJsonObject(VDFTokenizer tokenizer, boolean convertArrays)
+            throws JsonSyntaxException {
+        JsonObject jo = new JsonObject();
+
+        while (tokenizer.hasMore()) {
+            char c = tokenizer.nextClean();
 
             switch (c) {
                 case QUOTE:
                     // Case that it is a String key, expect its value next.
-                    String key = x.nextString(QUOTE);
+                    String key = tokenizer.nextString(QUOTE);
 
-                    char ctl = x.nextClean();
+                    char ctl = tokenizer.nextClean();
                     if (ctl == SLASH) {
-                        if (x.next() == SLASH) {
+                        if (tokenizer.peek() == SLASH) {
+                            tokenizer.next(); // consume second slash
                             // Comment -- ignore the rest of the line.
-                            x.skipTo(NEWLINE);
-                            ctl = x.nextClean();
+                            tokenizer.skipTo(NEWLINE);
+                            ctl = tokenizer.nextClean();
                         }
                     }
 
                     // Case that the next thing is another String value; add.
                     if (ctl == QUOTE) {
-                        String value = getVDFValue(x, QUOTE);
-                        jo.put(key, value);
+                        String value = getVDFValue(tokenizer, QUOTE);
+                        jo.addProperty(key, value);
                     } // Or a nested KeyValue pair. Parse then add.
                     else if (ctl == L_BRACE) {
-                        jo.put(key, toJSONObject(x, convertArrays));
+                        jo.add(key, toJsonObject(tokenizer, convertArrays));
                     }
-
-                    // TODO Add support for bracketed tokens?
 
                     break;
                 case R_BRACE:
                     // Case that we are done parsing this KeyValue collection.
-                    // Return it (back to the calling toJSONObject() method).
+                    // Return it (back to the calling toJsonObject() method).
                     return jo;
                 case '\0':
                     // Disregard null character.
                     break;
                 case SLASH:
-                    if (x.next() == SLASH) {
+                    if (tokenizer.peek() == SLASH) {
+                        tokenizer.next(); // consume second slash
                         // It's a comment. Skip to the next line.
-                        x.skipTo(NEWLINE);
+                        tokenizer.skipTo(NEWLINE);
                         break;
                     }
                 default:
-                    String fmtError = "Unexpected character \'%s\'";
-                    throw x.syntaxError(String.format(fmtError, c));
+                    String fmtError = "Unexpected character '%s'";
+                    throw new JsonSyntaxException(String.format(fmtError, c));
             }
         }
 
@@ -141,58 +234,44 @@ public class VDF {
     }
 
     /**
-     * Attempts to convert what is assumed to be a String containing VDF text
-     * into the JSON format.
-     *
-     * @param string Input data, assumed to be in the Valve Data Format.
-     * @param convertArrays Whether or not to convert VDF-formatted arrays into
-     * JSONArrays.
-     * @return A JSON representation of the assumed-VDF data.
-     * @throws JSONException Parse exception?
-     */
-    public static JSONObject toJSONObject(String string, boolean convertArrays)
-            throws JSONException {
-        return toJSONObject(new JSONTokener(string), convertArrays);
-    }
-
-    /**
      * Utility method to parse a VDF value.
      *
-     * @param x The JSONTokener to use.
+     * @param tokenizer The VDFTokenizer to use.
      * @param delimiter The character that signals the end of the value.
-     * @return String extracted from the JSONTokener's current position up to the delimiter, with certain characters escaped.
-     * @throws JSONException
+     * @return String extracted from the tokenizer's current position up to the delimiter, with certain characters escaped.
+     * @throws JsonSyntaxException
      */
-    private static String getVDFValue(JSONTokener x, final char delimiter)
-            throws JSONException {
+    private static String getVDFValue(VDFTokenizer tokenizer, final char delimiter)
+            throws JsonSyntaxException {
         StringBuilder sb = new StringBuilder();
 
-        while (x.more()) {
-            char c = x.next();
+        while (tokenizer.hasMore()) {
+            char c = tokenizer.next();
             switch (c) {
                 case BACK_SLASH:
                     // Unescape character.
                     // -- Allowed Escape sequences are \n, \t, \\, and \".
-                    char u = x.next();
-                    switch (u) {
-                        case 'n':
-                            sb.append('\n');
-                            break;
-                        case 't':
-                            sb.append('\t');
-                            break;
-                        case '\\':
-                        case '\"':
-                            sb.append(u);
-                            break;
-                        default:
-                            String fmtError = 
-                                    "Unexpected escape sequence \"\\%s\"";
-                            throw x.syntaxError(String.format(fmtError, u));
+                    if (tokenizer.hasMore()) {
+                        char u = tokenizer.next();
+                        switch (u) {
+                            case 'n':
+                                sb.append('\n');
+                                break;
+                            case 't':
+                                sb.append('\t');
+                                break;
+                            case '\\':
+                            case '\"':
+                                sb.append(u);
+                                break;
+                            default:
+                                String fmtError = "Unexpected escape sequence \"\\%s\"";
+                                throw new JsonSyntaxException(String.format(fmtError, u));
+                        }
                     }
                     break;
                 default:
-                    // Return the string if the tokener hit the delimiter.
+                    // Return the string if the tokenizer hit the delimiter.
                     // (If it was escaped, it was handled in the previous case.)
                     if (c == delimiter) {
                         return sb.toString();
@@ -207,97 +286,98 @@ public class VDF {
     }
 
     /**
-     * Recursively searches for JSONObjects, checking if they should be
+     * Recursively searches for JsonObjects, checking if they should be
      * formatted as arrays, then converted.
      *
-     * @param object An input JSONObject converted from VDF.
-     * @return JSONObject containing the input JSONObject with objects changed
+     * @param object An input JsonObject converted from VDF.
+     * @return JsonObject containing the input JsonObject with objects changed
      * to arrays where applicable.
-     * @throws JSONException
+     * @throws JsonSyntaxException
      */
-    private static JSONObject convertVDFArrays(JSONObject object) throws JSONException {
-        JSONObject resp = new JSONObject();
+    private static JsonObject convertVDFArrays(JsonObject object) throws JsonSyntaxException {
+        JsonObject resp = new JsonObject();
 
         if (object.keySet().isEmpty()) {
             return resp;
         }
 
-        for (String name : (Set<String>) object.keySet()) {
-            JSONObject thing = object.optJSONObject(name);
+        for (String name : object.keySet()) {
+            JsonElement element = object.get(name);
 
-            if (thing != null) {
-                // Note:  Empty JSONObjects are also treated as arrays.
+            if (element != null && element.isJsonObject()) {
+                JsonObject thing = element.getAsJsonObject();
+
+                // Note: Empty JsonObjects are also treated as arrays.
                 if (containsVDFArray(thing)) {
-                    List<String> sortingKeys = new ArrayList(thing.keySet());
+                    List<String> sortingKeys = new ArrayList<>(thing.keySet());
 
                     Collections.sort(sortingKeys, new Comparator<String>() {
                         // Integers-as-strings comparator.
                         @Override
                         public int compare(String t, String t1) {
-                            int i = Integer.parseInt(t), i1 = Integer.parseInt(t1);
+                            int i = Integer.parseInt(t);
+                            int i1 = Integer.parseInt(t1);
                             return i - i1;
                         }
                     });
 
-                    JSONArray sortedKeys = new JSONArray(sortingKeys);
+                    JsonArray sortedObjects = new JsonArray();
 
-                    if (sortedKeys.length() > 0) {
-                        JSONArray sortedObjects = thing.toJSONArray(sortedKeys);
-
-                        for (int i = 0; i < sortedObjects.length(); i++) {
-                            JSONObject arrayObject = sortedObjects.getJSONObject(i);
-
-                            /**
-                             * See if any values are also JSONObjects that
-                             * should be arrays.
-                             */
-                            sortedObjects.put(i, convertVDFArrays(arrayObject));
+                    if (!sortingKeys.isEmpty()) {
+                        for (String key : sortingKeys) {
+                            JsonObject arrayObject = thing.getAsJsonObject(key);
+                            sortedObjects.add(convertVDFArrays(arrayObject));
                         }
 
                         /**
-                         * If this JSONObject represents a non-empty array in
-                         * VDF format, convert it to a JSONArray.
+                         * If this JsonObject represents a non-empty array in
+                         * VDF format, convert it to a JsonArray.
                          */
-                        resp.put(name, sortedObjects);
+                        resp.add(name, sortedObjects);
                     } else {
                         /**
-                         * If this JSONObject represents an empty array, give it
-                         * an empty JSONArray.
+                         * If this JsonObject represents an empty array, give it
+                         * an empty JsonArray.
                          */
-                        resp.put(name, new JSONArray());
+                        resp.add(name, new JsonArray());
                     }
                 } else {
                     /**
-                     * If this JSONObject is not a VDF array, see if its values
+                     * If this JsonObject is not a VDF array, see if its values
                      * are before adding.
                      */
-                    resp.put(name, convertVDFArrays(thing));
+                    resp.add(name, convertVDFArrays(thing));
                 }
             } else {
                 /**
                  * It's a plain data value. Add it in.
                  */
-                resp.put(name, object.get(name));
+                resp.add(name, element);
             }
         }
 
         /**
-         * Return the converted JSONObject.
+         * Return the converted JsonObject.
          */
         return resp;
     }
 
     /**
-     * Checks that a JSONObject converted from a VDF file is an array. If so,
-     * the only keys in the JSONObject are a continues set of integers
-     * represented by Strings starting from "0". Note that empty JSONObjects are
+     * Checks that a JsonObject converted from a VDF file is an array. If so,
+     * the only keys in the JsonObject are a continues set of integers
+     * represented by Strings starting from "0". Note that empty JsonObjects are
      * also treated as arrays.
      *
-     * @param object The JSONObject to check for a VDF-formatted array.
-     * @return Whether or not the JSONObject is a VDF-formatted array.
+     * @param object The JsonObject to check for a VDF-formatted array.
+     * @return Whether or not the JsonObject is a VDF-formatted array.
      */
-    private static boolean containsVDFArray(JSONObject object) {
-        int indices = object.length();
+    private static boolean containsVDFArray(JsonObject object) {
+        int indices = object.size();
+
+        if (indices == 0) {
+            return true; // Empty objects are treated as arrays
+        }
+
         int[] index = new int[indices];
 
         for (int i = 0; i < indices; i++) {
@@ -305,22 +385,24 @@ public class VDF {
         }
 
         /**
-         * Fail if we encounter a non-integer, if a value isn't a JSONObject,
+         * Fail if we encounter a non-integer, if a value isn't a JsonObject,
          * or if the key is a number that is larger than the size of the array
          * (meaning we're missing a value).
          */
-        for (String name : (Set<String>) object.keySet()) {
-            if (object.optJSONObject(name) == null) {
+        for (String name : object.keySet()) {
+            JsonElement element = object.get(name);
+
+            if (element == null || !element.isJsonObject()) {
                 return false;
             }
 
             try {
                 int i = Integer.parseInt(name);
-                
+
                 if (i >= indices) {
                     return false;
                 }
-                
+
                 index[i] = i;
             } catch (NumberFormatException e) {
                 return false;

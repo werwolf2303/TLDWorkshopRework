@@ -4,43 +4,56 @@
     <option name="autoReloadType" value="SELECTIVE" />
   </component>
   <component name="ChangeListManager">
-    <list default="true" id="6bdcb34c-5f61-4838-9d53-d08a0cbe8c8e" name="Changes" comment="">
-      <change beforePath="$PROJECT_DIR$/.idea/.gitignore" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/artifacts/TLDWorkshop_jar.xml" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/inspectionProfiles/Project_Default.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/inspectionProfiles/Project_Default.xml" afterDir="false" />
+    <list default="true" id="6bdcb34c-5f61-4838-9d53-d08a0cbe8c8e" name="Changes" comment="Fix workshop&#10;&#10;2 Files were missing in managed: 0Harmony.dll, Mono.Cecil.dll">
+      <change afterPath="$PROJECT_DIR$/TLDLoaderBootstrap/downloadDependencies.sh" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.gitignore" beforeDir="false" afterPath="$PROJECT_DIR$/.gitignore" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/misc.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/misc.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/uiDesigner.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/uiDesigner.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/.idea/vcs.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/vcs.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/out/artifacts/TLDWorkshop_jar/TLDWorkshopRework.jar" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/LICENSE" beforeDir="false" afterPath="$PROJECT_DIR$/LICENSE" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/pom.xml" beforeDir="false" afterPath="$PROJECT_DIR$/pom.xml" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/preview.png" beforeDir="false" afterPath="$PROJECT_DIR$/preview.png" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/Events.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/Events.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/Initiator.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/Initiator.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/PublicValues.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/PublicValues.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/TLDPatcher/TLDPatcher.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/TLDPatcher/TLDPatcher.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/config/Config.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/config/Config.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/config/Config.java" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/config/ConfigValueTypes.java" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/config/ConfigValues.java" beforeDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/MainFrame.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/MainFrame.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/ModExpandedFrame.form" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/ModExpandedFrame.form" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/ModExpandedFrame.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/ModExpandedFrame.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/MyModsFrame.form" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/MyModsFrame.form" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/MyModsFrame.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/MyModsFrame.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/PatchFrame.form" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/PatchFrame.form" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/PatchFrame.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/PatchFrame.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/SettingsFrame.form" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/SettingsFrame.form" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/SettingsFrame.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/SettingsFrame.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/WorkshopFrame.form" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/WorkshopFrame.form" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/WorkshopFrame.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/frames/WorkshopFrame.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/swingextensions/JImagePanel.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/swingextensions/JImagePanel.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/swingextensions/ModDisplay.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/swingextensions/ModDisplay.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/swingextensions/ModDisplayModule.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/swingextensions/ModDisplayModule.java" afterDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/utils/ComponentMoverUtil.java" beforeDir="false" />
-      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/utils/ComponentResizerUtil.java" beforeDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/vdfParser/VDF.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/vdfParser/VDF.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/workshop/WorkshopAPI.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/de/werwolf2303/tldwr/workshop/WorkshopAPI.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/resources/Assembly-CSharp.dll" beforeDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
     <option name="HIGHLIGHT_NON_ACTIVE_CHANGELIST" value="false" />
     <option name="LAST_RESOLUTION" value="IGNORE" />
+  </component>
+  <component name="CopilotChats">
+    <option name="panelChat">
+      <chat>
+        <option name="activeSessionId" value="8555c193-be64-458d-a7e7-f626692fa8ee" />
+        <option name="sessions">
+          <session>
+            <option name="chatType" value="PANEL" />
+            <option name="id" value="8555c193-be64-458d-a7e7-f626692fa8ee" />
+            <option name="modeId" value="Agent" />
+            <option name="modelType" value="builtin_family" />
+            <option name="modelValue" value="auto" />
+            <option name="targetType" value="LOCAL" />
+          </session>
+        </option>
+        <option name="type" value="PANEL" />
+      </chat>
+    </option>
+  </component>
+  <component name="CopilotPersistence">
+    <persistenceIdMap>
+      <entry key="_/home/werwolf2303/Documents/TLDWorkshopDecomp/TLDWorkshopRework" value="2zUyarTSEAuoJqUiEXalznr3b8r" />
+    </persistenceIdMap>
   </component>
   <component name="FileTemplateManagerImpl">
     <option name="RECENT_TEMPLATES">
@@ -52,6 +65,18 @@
   <component name="Git.Settings">
     <option name="RECENT_GIT_ROOT_PATH" value="$PROJECT_DIR$" />
   </component>
+  <component name="GitHubPullRequestSearchHistory">{
+  &quot;lastFilter&quot;: {
+    &quot;state&quot;: &quot;OPEN&quot;,
+    &quot;assignee&quot;: &quot;werwolf2303&quot;
+  }
+}</component>
+  <component name="GithubPullRequestsUISettings">{
+  &quot;selectedUrlAndAccountId&quot;: {
+    &quot;url&quot;: &quot;https://github.com/werwolf2303/TLDWorkshopRework/&quot;,
+    &quot;accountId&quot;: &quot;296fe195-f4da-4b5b-b285-2b9358e79d70&quot;
+  }
+}</component>
   <component name="ProjectColorInfo">{
   &quot;associatedIndex&quot;: 2
 }</component>
@@ -64,24 +89,38 @@
   "keyToString": {
     "Application.Initiator.executor": "Run",
     "RunOnceActivity.ShowReadmeOnStart": "true",
+    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
     "RunOnceActivity.git.unshallow": "true",
+    "RunOnceActivity.typescript.service.memoryLimit.init": "true",
     "UI_DESIGNER_EDITOR_MODE.UIDesignerToolWindowManager.SHOW": "true",
-    "git-widget-placeholder": "main",
+    "codeWithMe.voiceChat.enabledByDefault": "false",
+    "com.intellij.ml.llm.matterhorn.ej.ui.settings.DefaultModelSelectionForGA.v1": "true",
+    "git-widget-placeholder": "cleanup",
+    "junie.onboarding.icon.badge.shown": "true",
     "kotlin-language-version-configured": "true",
-    "last_opened_file_path": "/home/werwolf2303/Documents/GitHub/TLDWorkshopRework",
+    "last_opened_file_path": "/home/werwolf2303/Documents/TLDWorkshopDecomp/TLDWorkshopRework/src/main/resources",
     "node.js.detected.package.eslint": "true",
     "node.js.detected.package.tslint": "true",
     "node.js.selected.package.eslint": "(autodetect)",
     "node.js.selected.package.tslint": "(autodetect)",
     "nodejs_package_manager_path": "npm",
-    "project.structure.last.edited": "Project",
+    "project.structure.last.edited": "Artifacts",
     "project.structure.proportion": "0.0",
     "project.structure.side.proportion": "0.2",
     "settings.editor.selected.configurable": "project.propGUI",
+    "to.speed.mode.migration.done": "true",
     "vue.rearranger.settings.migration": "true"
   }
 }]]></component>
   <component name="RecentsManager">
+    <key name="CopyFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$/src/main/resources" />
+      <recent name="$PROJECT_DIR$/TLDLoaderBootstrap" />
+    </key>
+    <key name="MoveFile.RECENT_KEYS">
+      <recent name="$PROJECT_DIR$" />
+      <recent name="$PROJECT_DIR$/src/main/resources" />
+    </key>
     <key name="CopyClassDialog.RECENTS_KEY">
       <recent name="de.werwolf2303.tldwr.swingextensions" />
     </key>
@@ -109,8 +148,8 @@
   <component name="SharedIndexes">
     <attachedChunks>
       <set>
-        <option value="bundled-jdk-9823dce3aa75-a94e463ab2e7-intellij.indexing.shared.core-IU-243.26053.27" />
-        <option value="bundled-js-predefined-d6986cc7102b-1632447f56bf-JavaScript-IU-243.26053.27" />
+        <option value="bundled-jdk-30f59d01ecdd-37e91769500f-intellij.indexing.shared.core-IU-261.24374.151" />
+        <option value="bundled-js-predefined-d6986cc7102b-31caf2ab9e3c-JavaScript-IU-261.24374.151" />
       </set>
     </attachedChunks>
   </component>
@@ -125,10 +164,58 @@
       <workItem from="1751800013736" duration="8416000" />
       <workItem from="1751809358427" duration="36750000" />
       <workItem from="1751968020277" duration="13012000" />
+      <workItem from="1767439111672" duration="658000" />
+      <workItem from="1767455673891" duration="1204000" />
+      <workItem from="1783014631062" duration="4729000" />
+      <workItem from="1783187435906" duration="3000" />
+      <workItem from="1783411314665" duration="968000" />
+      <workItem from="1783603305779" duration="48000" />
+      <workItem from="1785588373432" duration="31153000" />
     </task>
+    <task id="LOCAL-00001" summary="Update workshop url">
+      <option name="closed" value="true" />
+      <created>1766677329008</created>
+      <option name="number" value="00001" />
+      <option name="presentableId" value="LOCAL-00001" />
+      <option name="project" value="LOCAL" />
+      <updated>1766677329008</updated>
+    </task>
+    <task id="LOCAL-00002" summary="Fix workshop&#10;&#10;2 Files were missing in managed: 0Harmony.dll, Mono.Cecil.dll">
+      <option name="closed" value="true" />
+      <created>1783018040704</created>
+      <option name="number" value="00002" />
+      <option name="presentableId" value="LOCAL-00002" />
+      <option name="project" value="LOCAL" />
+      <updated>1783018040704</updated>
+    </task>
+    <option name="localTasksCounter" value="3" />
     <servers />
   </component>
   <component name="TypeScriptGeneratedFilesManager">
     <option name="version" value="3" />
+  </component>
+  <component name="Vcs.Log.Tabs.Properties">
+    <option name="TAB_STATES">
+      <map>
+        <entry key="MAIN">
+          <value>
+            <State />
+          </value>
+        </entry>
+      </map>
+    </option>
+  </component>
+  <component name="VcsManagerConfiguration">
+    <MESSAGE value="Update workshop url" />
+    <MESSAGE value="Fix workshop&#10;&#10;2 Files were missing in managed: 0Harmony.dll, Mono.Cecil.dll" />
+    <option name="LAST_COMMIT_MESSAGE" value="Fix workshop&#10;&#10;2 Files were missing in managed: 0Harmony.dll, Mono.Cecil.dll" />
+  </component>
+  <component name="github-copilot-workspace">
+    <instructionFileLocations>
+      <option value=".github/instructions" />
+    </instructionFileLocations>
+    <promptFileLocations>
+      <option value=".github/prompts" />
+    </promptFileLocations>
   </component>
 </project>

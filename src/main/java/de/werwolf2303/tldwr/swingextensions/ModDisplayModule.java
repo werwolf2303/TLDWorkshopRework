@@ -32,6 +32,7 @@ public class ModDisplayModule extends JPanel {
     private Color backgroundColor;
     private boolean singleClick;
     private boolean isModPacks = false;
+    private Runnable downloadFinishedListener;
 
     public ModDisplayModule(Color backgroundColor, boolean singleClick, boolean isModPacks) {
         setLayout(null);
@@ -90,10 +91,15 @@ public class ModDisplayModule extends JPanel {
 
         installListenersRecursively(this);
 
-        Events.subscribe(TLDWREvents.DOWNLOAD_FINISHED.getName(), new Runnable() {
+        // Only this module's own download should reset its UI - checked via the progress bar,
+        // which is only visible while THIS module is downloading. Triggering a global list
+        // refresh from here would fire once per module ever created (they are never
+        // unsubscribed), causing a refresh storm; refreshing is handled centrally by
+        // WorkshopFrame's own DOWNLOAD_FINISHED subscriber instead.
+        downloadFinishedListener = new Runnable() {
             @Override
             public void run() {
-                if(!isVisible()) return;
+                if (!progressBar.isVisible()) return;
                 modImage.setVisible(true);
                 modName.setVisible(true);
                 modVersion.setVisible(true);
@@ -102,10 +108,22 @@ public class ModDisplayModule extends JPanel {
                 modDescription.setVisible(true);
                 progressBar.setVisible(false);
                 progressBar.setValue(0);
-
-                PublicValues.mainFrame.workshopFrame.refreshButton.doClick();
             }
-        });
+        };
+        Events.subscribe(TLDWREvents.DOWNLOAD_FINISHED.getName(), downloadFinishedListener);
+    }
+
+    /**
+     * Detaches this module from all global events it subscribed to. Must be called whenever
+     * this module is discarded (e.g. by {@link ModDisplay#removeMods()}), otherwise its
+     * listener leaks and keeps firing for every future event even after this module is no
+     * longer shown.
+     */
+    public void dispose() {
+        if (downloadFinishedListener != null) {
+            Events.unsubscribe(TLDWREvents.DOWNLOAD_FINISHED.getName(), downloadFinishedListener);
+            downloadFinishedListener = null;
+        }
     }
 
     private void installListenersRecursively(Component component) {
