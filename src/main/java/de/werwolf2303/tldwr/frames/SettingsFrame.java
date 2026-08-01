@@ -4,7 +4,6 @@ import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
 import de.werwolf2303.tldwr.PublicValues;
 import de.werwolf2303.tldwr.TLDPatcher.TLDPatcher;
-import de.werwolf2303.tldwr.config.ConfigValues;
 import de.werwolf2303.tldwr.workshop.WorkshopAPI;
 
 import javax.swing.*;
@@ -12,6 +11,7 @@ import javax.swing.border.TitledBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.awt.event.*;
+import java.io.FileWriter;
 import java.io.IOException;
 import java.util.ArrayList;
 
@@ -86,8 +86,8 @@ public class SettingsFrame {
         information.setShowHorizontalLines(false);
         information.setShowVerticalLines(false);
 
-        numberOfPPPL.setValue(PublicValues.config.getInt(ConfigValues.numberOfModsPerPage.name));
-        checkModUpdates.setSelected(PublicValues.config.getBoolean(ConfigValues.checkModUpdates.name));
+        numberOfPPPL.setValue(PublicValues.workshopConfig.numberOfModsPerPage);
+        checkModUpdates.setSelected(PublicValues.workshopConfig.checkForModUpdates);
     }
 
     private void createUIComponents() {
@@ -117,13 +117,19 @@ public class SettingsFrame {
     private void save() {
         if (!contentPanel.isVisible()) return;
 
-        if (checkModUpdates.isSelected() == PublicValues.config.getBoolean(ConfigValues.checkModUpdates.name)
-                && ((int) numberOfPPPL.getValue()) == PublicValues.config.getInt(ConfigValues.numberOfModsPerPage.name)) {
+        if (checkModUpdates.isSelected() == PublicValues.workshopConfig.checkForModUpdates
+                && ((int) numberOfPPPL.getValue()) == PublicValues.workshopConfig.numberOfModsPerPage) {
             return;
         }
 
-        PublicValues.config.write(ConfigValues.checkModUpdates.name, checkModUpdates.isSelected());
-        PublicValues.config.write(ConfigValues.numberOfModsPerPage.name, numberOfPPPL.getValue());
+        PublicValues.workshopConfig.checkForModUpdates = checkModUpdates.isSelected();
+        PublicValues.workshopConfig.numberOfModsPerPage = (int) numberOfPPPL.getValue();
+
+        try (FileWriter writer = new FileWriter(PublicValues.tldWorkshopConfigPath)) {
+            writer.write(PublicValues.gson.toJson(PublicValues.workshopConfig));
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(null, "Failed to save: " + e.getMessage());
+        }
 
         JOptionPane.showMessageDialog(contentPanel, "Changes will take effect on the next restart");
     }

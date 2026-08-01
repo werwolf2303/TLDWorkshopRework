@@ -261,7 +261,7 @@ public class MainFrame implements Frame {
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                PublicValues.exitApplication(0, "Main window closed by user");
+                System.exit(0);
             }
         });
         frame.setLocation(Toolkit.getDefaultToolkit().getScreenSize().width / 2 - contentPanel.getPreferredSize().width / 2, Toolkit.getDefaultToolkit().getScreenSize().height / 2 - contentPanel.getPreferredSize().height / 2);

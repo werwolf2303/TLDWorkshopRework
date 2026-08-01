@@ -6,7 +6,6 @@ import com.intellij.uiDesigner.core.Spacer;
 import de.werwolf2303.tldwr.Events;
 import de.werwolf2303.tldwr.PublicValues;
 import de.werwolf2303.tldwr.TLDWREvents;
-import de.werwolf2303.tldwr.config.ConfigValues;
 import de.werwolf2303.tldwr.search.SearchEngine;
 import de.werwolf2303.tldwr.swingextensions.ModDisplay;
 import de.werwolf2303.tldwr.workshop.WorkshopAPI;
@@ -54,7 +53,7 @@ public class WorkshopFrame {
         searchEngine = new SearchEngine(categories);
         categoriesList = new ArrayList<>();
 
-        itemsPerPage.setValue(PublicValues.config.getInt(ConfigValues.numberOfModsPerPage.name));
+        itemsPerPage.setValue(PublicValues.workshopConfig.numberOfModsPerPage);
 
         itemsPerPage.addChangeListener(new ChangeListener() {
             @Override
@@ -181,6 +180,22 @@ public class WorkshopFrame {
                 if (!contentPanel.isVisible()) return;
                 downloadButton.setEnabled(true);
                 JOptionPane.showMessageDialog(frame, "Download finished");
+
+                // Single, centralized refresh so the just-installed mod disappears from this
+                // list. Do NOT replace this with refreshButton.doClick() calls scattered across
+                // every mod tile - that caused a refresh storm (see ModDisplayModule).
+                runInBackground("Mods refresh after download", () -> {
+                    int perPage = clampItemsPerPage();
+                    modDisplay.beginLoading();
+                    WorkshopAPI.reloadMods();
+                    ArrayList<WorkshopAPI.Mod> mods = getCurrentPageMods(perPage);
+                    int totalMods = getCurrentTotalMods();
+                    SwingUtilities.invokeLater(() -> {
+                        refreshCategoriesFromAllMods();
+                        setPageText(totalMods, perPage);
+                        renderMods(mods);
+                    });
+                });
             }
         });
 

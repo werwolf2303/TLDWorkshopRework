@@ -118,8 +118,9 @@ public class ModDisplay extends JLayeredPane {
     }
 
     public void removeMods() {
-        for (JPanel module : modules) {
+        for (ModDisplayModule module : modules) {
             modsPanel.remove(module);
+            module.dispose();
         }
         mods.clear();
         modules.clear();

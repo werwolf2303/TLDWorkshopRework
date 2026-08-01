@@ -1,126 +1,149 @@
 package de.werwolf2303.tldwr.TLDPatcher;
 
-import com.dd.plist.NSDictionary;
-import com.dd.plist.PropertyListFormatException;
-import com.dd.plist.PropertyListParser;
+import de.werwolf2303.tldwr.Initiator;
 import de.werwolf2303.tldwr.PublicValues;
-import de.werwolf2303.tldwr.utils.OSDetect;
-import de.werwolf2303.tldwr.vdfParser.VDF;
+import de.werwolf2303.tldwr.config.PatcherConfig;
+import de.werwolf2303.tldwr.config.PathConfig;
+import de.werwolf2303.tldwr.config.WorkshopConfig;
+import de.werwolf2303.tldwr.utils.PathFinder;
 import net.lingala.zip4j.ZipFile;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
-import org.json.JSONObject;
-import org.xml.sax.SAXException;
-
 import javax.swing.*;
-import javax.xml.parsers.ParserConfigurationException;
 import java.io.*;
-import java.net.SocketException;
 import java.nio.charset.Charset;
 import java.nio.file.Files;
-import java.text.ParseException;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Objects;
 import java.util.logging.Logger;
 
 public class TLDPatcher {
-    private final File tldPatcherConfigPath;
-    private final File tldPatcherPathConfigPath;
     private final Logger logger = PublicValues.newLogger(getClass().getSimpleName());
 
     public TLDPatcher() {
-        tldPatcherPathConfigPath = new File(System.getProperty("user.home"), "TLDWR" + File.separator + "path.json");
-        logger.info("TLD patcher path config path: " + tldPatcherPathConfigPath.getAbsolutePath());
+        PublicValues.tldWorkshopPath = Paths.get(returnConfigDirectoryOrPrompt(), "TheLongDriveWorkshop").toString();
+        logger.info("TLD workshop path: " + PublicValues.tldWorkshopPath);
 
-        if(!tldPatcherPathConfigPath.exists()) {
+        File tldWorkshop = new File(PublicValues.tldWorkshopPath);
+        if (!tldWorkshop.exists() && !tldWorkshop.mkdir()) {
+            throw PublicValues.exitApplication(-1, "Failed to create workshop data directory");
+        }
+
+        PublicValues.tldWorkshopPathConfigPath = Paths.get(PublicValues.tldWorkshopPath, "path.json").toString();
+        logger.info("TLD patcher path config path: " + PublicValues.tldWorkshopPathConfigPath);
+
+        File tldWorkshopPathConfig = new File(PublicValues.tldWorkshopPathConfigPath);
+        if(!tldWorkshopPathConfig.exists()) {
+            try {
+                if (!tldWorkshopPathConfig.createNewFile()) {
+                    throw PublicValues.exitApplication(-1, "Failed to create workshop config");
+                }
+            }catch (IOException e) {
+                throw PublicValues.exitApplication(-1, "Failed to create workshop config: " + e.getMessage());
+            }
+
             switch (PublicValues.osType) {
                 case MacOS:
                 case Windows:
                 case Linux:
-                    findSteamPath(PublicValues.osType);
+                    findSteamPath();
                     findTLDPath();
                     findTLDUserPath();
                     break;
                 default:
-                    //User must manually select: TLD install path and mod folder path
                     PublicValues.tldPath = promptUserForManualPathSelection("Unknown Operating System! Please select the The Long Drive install directory", null, "TheLongDrive.exe");
                     PublicValues.tldUserPath = promptUserForManualPathSelection("Unknown Operating System! Please select the The Long Drive inside the Documents folder", null, "settings.tldc");
                     PublicValues.steamPath = promptUserForManualPathSelection("Unknown Operating System! Please select the Steam install directory that manages The Long Drive", null, "steamapps");
             }
-            try {
-                tldPatcherPathConfigPath.getParentFile().mkdir();
-                tldPatcherPathConfigPath.createNewFile();
-                FileWriter writer = new FileWriter(tldPatcherPathConfigPath);
-                JSONObject root = new JSONObject();
-                root.put("TLDPath", PublicValues.tldPath);
-                root.put("TLDUserPath", PublicValues.tldUserPath);
-                root.put("SteamPath", PublicValues.steamPath);
-                writer.write(root.toString());
-                writer.close();
-                logger.info("Created patcher path config and wrote defaults");
+
+            try (FileWriter writer = new FileWriter(PublicValues.tldWorkshopPathConfigPath)) {
+                PathConfig pathConfig = new PathConfig();
+                pathConfig.tldPath = PublicValues.tldPath;
+                pathConfig.tldUserPath = PublicValues.tldUserPath;
+                pathConfig.steamPath = PublicValues.steamPath;
+
+                writer.write(PublicValues.gson.toJson(pathConfig));
+                logger.info("Created path.json and wrote defaults");
             } catch (IOException e) {
-                PublicValues.logException("Failed to create path config", e);
-                JOptionPane.showMessageDialog(null, "Failed to create path config");
+                JOptionPane.showMessageDialog(null, "Failed to create path.json! Game path will be lost after closing the Workshop.");
             }
         }else{
             try {
-                JSONObject root = new JSONObject(IOUtils.toString(Files.newInputStream(tldPatcherPathConfigPath.toPath()), Charset.defaultCharset()));
-                PublicValues.tldPath = root.getString("TLDPath");
-                PublicValues.tldUserPath = root.getString("TLDUserPath");
-                PublicValues.steamPath = root.getString("SteamPath");
+                PathConfig pathConfig = PublicValues.gson.fromJson(new FileReader(PublicValues.tldWorkshopPathConfigPath), PathConfig.class);
+                PublicValues.tldPath = pathConfig.tldPath;
+                PublicValues.tldUserPath = pathConfig.tldUserPath;
+                PublicValues.steamPath = pathConfig.steamPath;
 
                 logger.info("Loaded patcher path config");
                 logger.info("TLDPath: " + PublicValues.tldPath);
                 logger.info("TLDUserPath: " + PublicValues.tldUserPath);
                 logger.info("SteamPath: " + PublicValues.steamPath);
-            } catch (NullPointerException e) {
-                PublicValues.logException("Failed to read path config", e);
-                JOptionPane.showMessageDialog(null, "Failed to read path config");
-                PublicValues.exitApplication(-1, "Failed to read path config");
-            } catch (IOException e) {
-                PublicValues.logException("Failed to read path config", e);
-                JOptionPane.showMessageDialog(null, "Failed to read path config");
-                PublicValues.exitApplication(-1, "Failed to read path config");
+            } catch (NullPointerException | IOException e) {
+                JOptionPane.showMessageDialog(null, "Failed to read path config: " + e.getMessage());
+                throw PublicValues.exitApplication(-1, "Failed to read path config");
             }
         }
 
-        tldPatcherConfigPath = new File(PublicValues.tldUserPath + File.separator + "Mods", "patcher.tldwr");
-        logger.info("Patcher config path: " + tldPatcherConfigPath.getAbsolutePath());
-        if(!tldPatcherConfigPath.exists()) {
-            if(!new File(PublicValues.tldUserPath, "Mods").exists()) {
-                new File(PublicValues.tldUserPath, "Mods").mkdir();
+        PublicValues.tldPatcherConfigPath = Paths.get(PublicValues.tldUserPath, "Mods", "patcher.tldwr").toString();
+        logger.info("Patcher config path: " + PublicValues.tldPatcherConfigPath);
+
+        File tldPatcherConfig = new File(PublicValues.tldPatcherConfigPath);
+        if(!tldPatcherConfig.exists()) {
+            if (!tldPatcherConfig.getParentFile().exists() && !tldPatcherConfig.getParentFile().mkdir()) {
+                throw PublicValues.exitApplication(-1, "Failed to create mods folder");
             }
-            JSONObject root = new JSONObject();
-            root.put("Patched", false);
-            try {
-                root.put("GameVersion", getGameVersion());
+
+            try (FileWriter writer = new FileWriter(PublicValues.tldPatcherConfigPath)) {
+                PatcherConfig patcherConfig = new PatcherConfig();
+                patcherConfig.gameVersion = getGameVersion();
+
+                writer.write(PublicValues.gson.toJson(patcherConfig));
             } catch (IOException e) {
-                PublicValues.logException("Failed to get game version", e);
-                JOptionPane.showMessageDialog(null, "Failed to get game version");
+                throw PublicValues.exitApplication(-1, "Failed to create patcher config: " + e.getMessage());
             }
-            try {
-                configSave(root);
-            }catch (IOException e) {
-                PublicValues.logException("Failed to save patcher config", e);
-                JOptionPane.showMessageDialog(null, "Failed to save patcher config");
-            }
+
             logger.info("Created patcher config and wrote defaults");
         }
 
         PublicValues.modPackFolderPath = new File(PublicValues.tldUserPath, "Modpacks").getAbsolutePath();
         logger.info("Modpack folder path: " + PublicValues.modPackFolderPath);
 
-        if (!new File(PublicValues.tldUserPath, "Modpacks").exists()) {
-            new File(PublicValues.tldUserPath, "Modpacks").mkdir();
+        File modpacksFolder = new File(PublicValues.tldUserPath, "Modpacks");
+        if (!modpacksFolder.exists() && !modpacksFolder.mkdir()) {
+            throw PublicValues.exitApplication(-1, "Failed to create Modpacks folder");
         }
 
-        if (!new File(PublicValues.tldUserPath, "Modpack").exists()) {
-            new File(PublicValues.tldUserPath, "Modpack").mkdir();
+        File modPackFolder = new File(PublicValues.tldUserPath, "Modpack");
+        if (!modpacksFolder.exists() && !modPackFolder.mkdir()){
+            throw PublicValues.exitApplication(-1, "Failed to create Modpack folder");
         }
     }
 
+    private String returnConfigDirectoryOrPrompt() {
+        String configurationPath = PathFinder.getConfigDirectory();
+        if (configurationPath != null) return configurationPath;
+
+        int choice = JOptionPane.showConfirmDialog(null, "Select the directory where the modloader will store its configuration. A 'TheLongDriveWorkshop' folder will be created there.", "Question", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        if (choice == JOptionPane.YES_OPTION) {
+            JFileChooser chooser = new JFileChooser(PathFinder.getHomeDirectory());
+            chooser.setDialogTitle("Select Directory");
+            chooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+
+            choice = chooser.showOpenDialog(null);
+            if (choice == JFileChooser.APPROVE_OPTION) {
+                return chooser.getSelectedFile().getAbsolutePath();
+            } else if (choice == JFileChooser.ERROR_OPTION) {
+                throw PublicValues.exitApplication(-1, "Unknown error during path selection");
+            }
+        }
+
+        throw PublicValues.exitApplication(-1, "User chose to not select a required path (Prompt: " + "Select the directory where the modloader will store its configuration. A 'TheLongDriveWorkshop' folder will be created there." + ")");
+    }
+
     private String getGameVersion() throws IOException {
-        String output = IOUtils.toString(Files.newInputStream(new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data", "news.txt").toPath()));
+        String output = IOUtils.toString(Files.newInputStream(Paths.get(PublicValues.tldPath, "TheLongDrive_Data", "news.txt")), Charset.defaultCharset());
         for(String s : output.split("\n")) {
             if(s.startsWith("v") && s.contains(":")) {
                 return s.replace(":", "");
@@ -130,23 +153,14 @@ public class TLDPatcher {
         return "";
     }
 
-    private void configSave(JSONObject modified) throws IOException {
-        FileWriter writer = new FileWriter(tldPatcherConfigPath);
-        writer.write(modified.toString());
-        writer.close();
-    }
-
-    private String configLoad() throws IOException {
-        return IOUtils.toString(Files.newInputStream(tldPatcherConfigPath.toPath()), Charset.defaultCharset());
-    }
-
     public void startPatching() {
         installModloader();
-        try {
-            JSONObject root = new JSONObject(configLoad());
-            root.put("GameVersion", getGameVersion());
-            root.put("Patched", true);
-            configSave(root);
+
+        try (FileWriter writer = new FileWriter(PublicValues.tldPatcherConfigPath)) {
+            PatcherConfig patcherConfig = new PatcherConfig();
+            patcherConfig.gameVersion = getGameVersion();
+
+            writer.write(PublicValues.gson.toJson(patcherConfig));
         } catch (IOException e) {
             PublicValues.logException("Failed to load patcher config", e);
             JOptionPane.showMessageDialog(null, "Failed to load config");
@@ -156,9 +170,27 @@ public class TLDPatcher {
     }
 
     private void cleanTLDLoaderInstall() {
-        new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data" + File.separator + "Managed" + File.separator + "TLDLoader.dll").delete();
-        new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data" + File.separator + "Managed" + File.separator + "0Harmony.dll").delete();
-        new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data" + File.separator + "Managed" + File.separator + "Mono.Cecil.dll").delete();
+        String managed = Paths.get(PublicValues.tldPath, "TheLongDrive_Data", "Managed").toString();
+
+        File TLDLoaderBootstrap = Paths.get(managed, "TLDLoaderBootstrap.dll").toFile();
+        if (!TLDLoaderBootstrap.delete()) {
+            JOptionPane.showMessageDialog(null, "Failed to remove TLDLoaderBootstrap.dll", "Error", JOptionPane.ERROR_MESSAGE);
+        }
+
+        File TLDLoaderDLL = Paths.get(managed, "TLDLoader.dll").toFile();
+        if (!TLDLoaderDLL.delete()) {
+            JOptionPane.showMessageDialog(null, "Failed to remove TLDLoader.dll", "Error", JOptionPane.ERROR_MESSAGE);
+        }
+
+        File ZeroHarmonyDLL = Paths.get(managed, "0Harmony.dll").toFile();
+        if (!ZeroHarmonyDLL.delete()) {
+            JOptionPane.showMessageDialog(null, "Failed to remove 0Harmony.dll", "Error", JOptionPane.ERROR_MESSAGE);
+        }
+
+        File MonoCecilDLL = Paths.get(managed, "Mono.Cecil.dll").toFile();
+        if (!MonoCecilDLL.delete()) {
+            JOptionPane.showMessageDialog(null, "Failed to remove Mono.Cecil.dll", "Error", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void removeTLDModifications() {
@@ -166,187 +198,142 @@ public class TLDPatcher {
         try {
             FileUtils.deleteDirectory(new File(PublicValues.tldUserPath, "Mods"));
         } catch (IOException e) {
-            PublicValues.logException("Failed to delete mods directory", e);
-            JOptionPane.showMessageDialog(null, "Failed to delete directory");
+            JOptionPane.showMessageDialog(null, "Failed to delete mods directory: " + e.getMessage());
         }
-        try {
-            copyFile(new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data" + File.separator + "Managed" + File.separator + "Assembly-CSharp.original.dll"),
-                    new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data" + File.separator + "Managed" + File.separator + "Assembly-CSharp.dll"));
-        }catch (IOException e) {
-            PublicValues.logException("Failed to copy game files", e);
-            JOptionPane.showMessageDialog(null, "Failed to copy file/s");
+
+        File doorstopWinhttp = Paths.get(PublicValues.tldPath, "winhttp.dll").toFile();
+        if (!doorstopWinhttp.delete()) {
+            JOptionPane.showMessageDialog(null, "Failed to remove winhttp.dll", "Error", JOptionPane.ERROR_MESSAGE);
+        }
+
+        File doorstopIni = Paths.get(PublicValues.tldPath, "doorstop_config.ini").toFile();
+        if (!doorstopIni.delete()) {
+            JOptionPane.showMessageDialog(null, "Failed to remove doorstop_config.ini", "Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 
     public void uninstall() {
         cleanTLDLoaderInstall();
         removeTLDModifications();
+
         try {
-            FileUtils.deleteDirectory(tldPatcherPathConfigPath.getParentFile());
+            FileUtils.deleteDirectory(new File(PublicValues.tldWorkshopPath));
         } catch (IOException e) {
-            PublicValues.logException("Failed to delete patcher config directory", e);
-            JOptionPane.showMessageDialog(null, "Failed to delete directory");
-        }
-    }
-
-    private void copyFile(File file, File to) throws IOException {
-        try (
-                InputStream in = new BufferedInputStream(Files.newInputStream(file.toPath()));
-                OutputStream out = new BufferedOutputStream(
-                Files.newOutputStream(to.toPath()))) {
-
-            byte[] buffer = new byte[1024];
-            int lengthRead;
-            while ((lengthRead = in.read(buffer)) > 0) {
-                out.write(buffer, 0, lengthRead);
-                out.flush();
-            }
-        }
-    }
-
-    private void copyStream(InputStream stream, File to) throws IOException {
-        try (
-                InputStream in = new BufferedInputStream(stream);
-                OutputStream out = new BufferedOutputStream(
-                        Files.newOutputStream(to.toPath()))) {
-
-            byte[] buffer = new byte[1024];
-            int lengthRead;
-            while ((lengthRead = in.read(buffer)) > 0) {
-                out.write(buffer, 0, lengthRead);
-                out.flush();
-            }
+            JOptionPane.showMessageDialog(null, "Failed to delete workshop data directory: " + e.getMessage());
         }
     }
 
     public boolean needPatching() {
         try {
-            JSONObject root = new JSONObject(configLoad());
-            if(!root.getString("GameVersion").equals(getGameVersion())) {
+            PatcherConfig patcherConfig = PublicValues.gson.fromJson(new FileReader(PublicValues.tldPatcherConfigPath), PatcherConfig.class);
+            if (!patcherConfig.gameVersion.equals(getGameVersion())) {
+                logger.info("Game downgrade or upgraded. Prompting for patching");
                 return true;
             }
-            if(!root.getBoolean("Patched")) {
-                return true;
+
+            String managed = Paths.get(PublicValues.tldPath, "TheLongDrive_Data", "Managed").toString();
+
+            ArrayList<String> requiredFiles = new ArrayList<String>() {{
+                add(Paths.get(PublicValues.tldPath, "winhttp.dll").toString());
+                add(Paths.get(PublicValues.tldPath, "doorstop_config.ini").toString());
+                add(Paths.get(managed, "TLDLoader.dll").toString());
+                add(Paths.get(managed, "TLDLoaderBootstrap.dll").toString());
+                add(Paths.get(managed, "Mono.Cecil.dll").toString());
+                add(Paths.get(managed, "0Harmony.dll").toString());
+            }};
+
+            for (String file : requiredFiles) {
+                if (!new File(file).exists()) {
+                    logger.info("Required game file not found '" + file + "'! Prompting for patching");
+                    return true;
+                }
             }
         } catch (IOException e) {
-            PublicValues.logException("Failed to load patcher config", e);
-            JOptionPane.showMessageDialog(null, "Failed to load config");
+            JOptionPane.showMessageDialog(null, "Failed to load patcher config: " + e.getMessage());
         }
         return false;
     }
 
+    private RuntimeException outputInstallModloaderError(String filename, Exception e) {
+        JOptionPane.showMessageDialog(null, "Failed to download " + filename + ": " + e.getMessage());
+        return PublicValues.exitApplication(-1, "Failed to download " + filename + ": " + e.getMessage());
+    }
+
     private void installModloader() {
-        //Overwrite all files found
-
         logger.info("Start game patching");
+
+        String managedPath = Paths.get(PublicValues.tldPath, "TheLongDrive_Data", "Managed").toString();
+
         try {
-            JSONObject root = new JSONObject(configLoad());
-            if(!root.getString("GameVersion").equals(getGameVersion())) {
-                JOptionPane.showMessageDialog(null, "!!!The Game version is incompatible!!! Download the right Workshop version for your game version");
-                PublicValues.exitApplication(-1, "Game version is incompatible");
-            }
+            Files.copy(PublicValues.tldLoaderDownloadURL.openStream(), Paths.get(managedPath, "TLDLoader.dll"), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            PublicValues.logException("Failed to load patcher config", e);
-            JOptionPane.showMessageDialog(null, "Failed to load config");
-            PublicValues.exitApplication(-1, "Failed to load patcher config");
-        }
-
-        try {
-            copyFile(new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data" + File.separator + "Managed" + File.separator + "Assembly-CSharp.dll"),
-                    new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data" + File.separator + "Managed" + File.separator + "Assembly-CSharp.original.dll"));
-        }catch (IOException e) {
-            PublicValues.logException("Failed to back up Assembly-CSharp.dll", e);
-            JOptionPane.showMessageDialog(null, "Failed to copy file/s");
-            PublicValues.exitApplication(-1, "Failed to back up Assembly-CSharp.dll");
-        }
-        logger.info("Created backup of original Assembly-CSharp.dll");
-
-        try {
-            copyStream(Objects.requireNonNull(getClass().getResourceAsStream("/Assembly-CSharp.dll")),
-                    new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data" + File.separator + "Managed" + File.separator + "Assembly-CSharp.dll"));
-        }catch (IOException e) {
-            PublicValues.logException("Failed to install Assembly-CSharp.dll", e);
-            JOptionPane.showMessageDialog(null, "Failed to copy file/s");
-            PublicValues.exitApplication(-1, "Failed to install Assembly-CSharp.dll");
-        }
-        logger.info("Copied Assembly-CSharp.dll into Managed");
-
-        try {
-            copyStream(PublicValues.tldLoaderDownloadURL.openStream(), new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data" + File.separator + "Managed" + File.separator + "TLDLoader.dll"));
-        } catch (Exception e) {
-            PublicValues.logException("Failed to download TLDLoader.dll", e);
-            JOptionPane.showMessageDialog(null, "Failed to download TLDLoader.dll");
-            PublicValues.exitApplication(-1, "Failed to download TLDLoader.dll");
+            throw outputInstallModloaderError("TLDLoader.dll", e);
         }
         logger.info("Copied TLDLoader.dll into Managed");
 
         try {
-            copyStream(PublicValues.monoCecilDownloadURL.openStream(), new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data" + File.separator + "Managed" + File.separator + "Mono.Cecil.dll"));
-        } catch (Exception e) {
-            PublicValues.logException("Failed to download Mono.Cecil.dll", e);
-            JOptionPane.showMessageDialog(null, "Failed to download Mono.Cecil.dll");
-            PublicValues.exitApplication(-1, "Failed to download Mono.Cecil.dll");
+            Files.copy(Objects.requireNonNull(Initiator.class.getResourceAsStream("/TLDLoaderBootstrap.dll")), Paths.get(managedPath, "TLDLoaderBootstrap.dll"), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw outputInstallModloaderError("TLDLoaderBootstrap.dll", e);
+        }
+        logger.info("Copied TLDLoaderBoostrap.dll into Managed");
+
+        try {
+            Files.copy(PublicValues.monoCecilDownloadURL.openStream(), Paths.get(managedPath, "Mono.Cecil.dll"), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw outputInstallModloaderError("Mono.Cecil.dll", e);
         }
         logger.info("Copied Mono.Cecil.dll into Managed");
 
         try {
-            copyStream(PublicValues.zeroHarmonyDownloadURL.openStream(), new File(PublicValues.tldPath + File.separator + "TheLongDrive_Data" + File.separator + "Managed" + File.separator + "0Harmony.dll"));
-        } catch (Exception e) {
-            PublicValues.logException("Failed to download 0Harmony.dll", e);
-            JOptionPane.showMessageDialog(null, "Failed to download 0Harmony.dll");
-            PublicValues.exitApplication(-1, "Failed to download 0Harmony.dll");
+            Files.copy(PublicValues.zeroHarmonyDownloadURL.openStream(), Paths.get(managedPath, "0Harmony.dll"), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw outputInstallModloaderError("0Harmony.dll", e);
         }
         logger.info("Copied 0Harmony.dll into Managed");
 
-        String tmpdir = System.getProperty("java.io.tmpdir");
-        try (BufferedInputStream in = new BufferedInputStream(PublicValues.tldPatcherDownloadURL.openStream());
-             FileOutputStream fileOutputStream = new FileOutputStream(tmpdir + File.separator + "TLDPatcher.zip")) {
-            byte dataBuffer[] = new byte[1024];
-            int bytesRead;
-            while ((bytesRead = in.read(dataBuffer, 0, 1024)) != -1) {
-                fileOutputStream.write(dataBuffer, 0, bytesRead);
-            }
+        File TLDPatcher = Paths.get(System.getProperty("java.io.tmpdir"), "TLDPatcher.zip").toFile();
+        try {
+            Files.copy(PublicValues.tldPatcherDownloadURL.openStream(), TLDPatcher.toPath(), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException e) {
-            PublicValues.logException("Failed to download TLDPatcher.zip", e);
-            JOptionPane.showMessageDialog(null, "Failed to download TLDPatcher.zip");
-            PublicValues.exitApplication(-1, "Failed to download TLDPatcher.zip");
+            throw outputInstallModloaderError("TLDPatcher.zip", e);
         }
         logger.info("Downloaded patcher from: " + PublicValues.tldPatcherDownloadURL.toString());
 
-        if(!new File(PublicValues.tldUserPath + File.separator + "Mods", "Assets").exists()) {
-            new File(PublicValues.tldUserPath + File.separator + "Mods", "Assets").mkdir();
+        File assetsFolder = Paths.get(PublicValues.tldUserPath, "Mods", "Assets").toFile();
+        if (!assetsFolder.exists()) {
+            if (!assetsFolder.mkdir()) {
+                throw PublicValues.exitApplication(-1, "Failed to create Assets folder");
+            }
             logger.info("Created assets directory in mod folder");
+
+            try (ZipFile zipFile = new ZipFile(TLDPatcher)) {
+                zipFile.extractAll(assetsFolder.getAbsolutePath());
+            } catch (IOException e) {
+                throw PublicValues.exitApplication(-1, "Failed to extract TLDPatcher.zip: " + e);
+            }
+            logger.info("Unzipped TLDPatcher.zip");
         }
 
         try {
-            new ZipFile(tmpdir + File.separator + "TLDPatcher.zip").extractAll(PublicValues.tldUserPath + File.separator + "Mods" + File.separator + "Assets");
-        } catch (IOException e) {
-            PublicValues.logException("Failed to extract TLDPatcher.zip", e);
-            JOptionPane.showMessageDialog(null, "Failed to extract TLDPatcher");
-            PublicValues.exitApplication(-1, "Failed to extract TLDPatcher.zip");
+            Files.copy(Objects.requireNonNull(Initiator.class.getResourceAsStream("/doorstop_config.ini")), Paths.get(PublicValues.tldPath, "doorstop_config.ini"), StandardCopyOption.REPLACE_EXISTING);
+        }catch (IOException e) {
+            throw outputInstallModloaderError("doorstop_config.ini", e);
         }
-        logger.info("Unzipped TLDPatcher.zip");
+        logger.info("Copied doorstop_config.ini into TLD game files");
+
+        try {
+            Files.copy(Objects.requireNonNull(Initiator.class.getResourceAsStream("/winhttp.dll")), Paths.get(PublicValues.tldPath, "winhttp.dll"), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw outputInstallModloaderError("winhttp.dll", e);
+        }
+        logger.info("Copied winhttp.dll into TLD game files");
     }
 
-    private void findSteamPath(OSDetect.OSType osType) {
-        String steamPath = "";
+    private void findSteamPath() {
+        String steamPath = PathFinder.getSteamPath();
 
-        switch (osType) {
-            case Windows:
-                steamPath = "C:\\\\Program Files (x86)\\\\Steam";
-                break;
-            case Linux:
-                steamPath = System.getProperty("user.home") + "/.local/share/Steam";
-                if (!new File(steamPath).exists()) {
-                    steamPath = System.getProperty("user.home") + "/.var/app/com.valvesoftware.Steam/.local/share/Steam";
-                }
-                break;
-            case MacOS:
-                steamPath = findSteamPathMacOS();
-        }
-
-        if(!new File(steamPath).exists()) {
-            System.err.println("Steam install path invalid! Prompting user for manual input...");
+        if(steamPath == null) {
             PublicValues.steamPath = promptUserForManualPathSelection("Steam not found! Please select path manually", null, "steamapps");
             return;
         }
@@ -356,179 +343,25 @@ public class TLDPatcher {
     }
 
     private void findTLDUserPath() {
-        switch (PublicValues.osType) {
-            case Linux:
-                findTLDUserPathLinux();
-                break;
-            case Windows:
-                findTLDUserPathWindows();
-                break;
-            case MacOS:
-                findTLDUserPathMacOS();
-        }
-    }
-
-    private void findTLDUserPathWindows() {
-        File tldUserPath = new File(System.getProperty("user.home"), "Documents\\TheLongDrive");
-
-        if(!tldUserPath.exists()) {
-            JOptionPane.showMessageDialog(null, "Please start The Long Drive once");
-            PublicValues.exitApplication(-1, "Missing TLD user path");
+        String tldUserPath = PathFinder.getTLDUserPath();
+        if (tldUserPath == null) {
+            PublicValues.tldUserPath = promptUserForManualPathSelection("TLD user directory not found! Please select path manually. Directory should contain 'Saves'", null, "Saves");
             return;
         }
 
-        PublicValues.tldUserPath = tldUserPath.getAbsolutePath();
-        logger.info("Found tld user path: " + PublicValues.tldUserPath);
-    }
-
-    private void findTLDUserPathLinux() {
-        File protonPath = new File(PublicValues.steamPath, "steamapps/compatdata/1017180/pfx/drive_c/users/steamuser/Documents/TheLongDrive");
-
-        if(!protonPath.exists()) {
-            JOptionPane.showMessageDialog(null, "Please start The Long Drive once to create the proton prefix");
-            PublicValues.exitApplication(-1, "Missing proton prefix");
-        }
-
-        PublicValues.tldUserPath = protonPath.getAbsolutePath();
-        logger.info("Found tld user path: " + PublicValues.tldUserPath);
-    }
-
-    private void findTLDUserPathMacOS() {
-        //Whisky
-
-        File tldUserPath = new File(new File(PublicValues.steamPath).getParentFile().getParentFile(), "users/crossover/Documents/TheLongDrive");
-
-        if(!tldUserPath.exists()) {
-            JOptionPane.showMessageDialog(null, "Please start The Long Drive once");
-            PublicValues.exitApplication(-1, "Missing TLD user path");
-        }
-
-        PublicValues.tldUserPath = tldUserPath.getAbsolutePath();
+        PublicValues.tldUserPath = tldUserPath;
         logger.info("Found tld user path: " + PublicValues.tldUserPath);
     }
 
     private void findTLDPath() {
-        switch (PublicValues.osType) {
-            case Linux:
-            case Windows:
-                findTLDPathDefault();
-                break;
-            case MacOS:
-                findTLDPathMacOS();
-                break;
-        }
-    }
-
-    private void findTLDPathDefault() {
-        try {
-            JSONObject root = VDF.toJSONObject(IOUtils.toString(Files.newInputStream(new File(PublicValues.steamPath, "steamapps" + File.separator + "libraryfolders.vdf").toPath()), Charset.defaultCharset()), true);
-            boolean foundTLD = false;
-            for(Object libraryFolder : root.getJSONArray("libraryfolders")) {
-                JSONObject entry = new JSONObject(libraryFolder.toString());
-                File realPath = new File(entry.getString("path"));
-                File tldPath = new File(realPath, "steamapps" + File.separator + "common" + File.separator + "The Long Drive");
-
-                if (!tldPath.exists()) {
-                    continue;
-                }
-
-                foundTLD = true;
-
-                PublicValues.tldPath = tldPath.getAbsolutePath();
-            }
-            if(!foundTLD) {
-                throw new IOException("Game not installed");
-            }
-        } catch (IOException e) {
-            PublicValues.logException("Failed finding The Long Drive installation", e);
-            JOptionPane.showMessageDialog(null, "Didn't find The Long Drive! Is it installed?");
-            PublicValues.exitApplication(-1, "Failed finding The Long Drive installation");
-        }
-        logger.info("Found tld path: " + PublicValues.tldPath);
-    }
-
-    private void findTLDPathWhisky() {
-        try {
-            JSONObject root = VDF.toJSONObject(IOUtils.toString(Files.newInputStream(new File(PublicValues.steamPath, "steamapps/libraryfolders.vdf").toPath()), Charset.defaultCharset()), true);
-            for(Object libraryFolder : root.getJSONArray("libraryfolders")) {
-                JSONObject entry = new JSONObject(libraryFolder.toString());
-                File realPath = new File(new File(PublicValues.steamPath).getParentFile().getParentFile(), entry.getString("path").replace("C:\\", "").replaceAll("\\\\", "/"));
-                File tldPath = new File(realPath, "steamapps/common/The Long Drive");
-
-                if (!tldPath.exists()) {
-                    throw new IOException("Game not installed");
-                }
-
-                PublicValues.tldPath = tldPath.getAbsolutePath();
-            }
-        } catch (IOException e) {
-            PublicValues.logException("Failed finding The Long Drive installation", e);
-            JOptionPane.showMessageDialog(null, "Didn't find The Long Drive! Is it installed?");
-            PublicValues.exitApplication(-1, "Failed finding The Long Drive installation");
-        }
-        logger.info("Found tld path: " + PublicValues.tldPath);
-    }
-
-    private void findTLDPathMacOS() {
-        if(PublicValues.steamPath.contains("Whisky") && PublicValues.steamPath.contains("(x86)")) {
-            findTLDPathWhisky();
+        String tldPath = PathFinder.getTLDPath();
+        if (tldPath == null) {
+            PublicValues.tldPath = promptUserForManualPathSelection("TLD game directory not found! Please select path manually", null, "TheLongDrive.exe");
             return;
         }
 
-        findTLDPathDefault();
-
+        PublicValues.tldPath = tldPath;
         logger.info("Found tld path: " + PublicValues.tldPath);
-    }
-
-    private String findSteamPathMacOS() {
-        ArrayList<String> steamInstalls = new ArrayList<>();
-        ArrayList<String> whiskyBottleNamesWithSteam = new ArrayList<>();
-
-        if(new File(System.getProperty("user.home") + "/Library/Containers/com.isaacmarovitz.Whisky").exists()) {
-            for(String bottle : Objects.requireNonNull(new File(System.getProperty("user.home") + "/Library/Containers/com.isaacmarovitz.Whisky/Bottles").list(
-                    (dir, name) -> dir.isDirectory() && !name.startsWith(".")))
-            ) {
-                if(new File(System.getProperty("user.home") + "/Library/Containers/com.isaacmarovitz.Whisky/Bottles/" + bottle + "/drive_c/Program Files (x86)/Steam").exists()) {
-                    try {
-                        NSDictionary root = (NSDictionary) PropertyListParser.parse(new File(System.getProperty("user.home") + "/Library/Containers/com.isaacmarovitz.Whisky/Bottles/" + bottle + "/Metadata.plist"));
-                        whiskyBottleNamesWithSteam.add(((NSDictionary)root.objectForKey("info")).get("name").toString());
-                    } catch (IOException | PropertyListFormatException | ParseException | ParserConfigurationException |
-                             SAXException e) {
-                        PublicValues.logException("Failed reading Whisky bottle metadata", e);
-                        whiskyBottleNamesWithSteam.add("unknown");
-                    }
-                    steamInstalls.add(System.getProperty("user.home") + "/Library/Containers/com.isaacmarovitz.Whisky/Bottles/" + bottle + "/drive_c/Program Files (x86)/Steam");
-                }
-            }
-        }
-
-        ArrayList<String> userFriendlyNames = new ArrayList<>();
-        int whiskyNameCounter = 0;
-
-        for(String s : steamInstalls) {
-            if(s.contains("(x86)") && s.contains("Whisky")) {
-                userFriendlyNames.add("Whisky (" + whiskyBottleNamesWithSteam.get(whiskyNameCounter) + ")");
-            }
-            whiskyNameCounter++;
-        }
-
-        if(steamInstalls.size() == 1) return steamInstalls.get(0);
-        if(steamInstalls.isEmpty()) {
-            JOptionPane.showMessageDialog(null, "No Steam installation found", "Can't continue", JOptionPane.ERROR_MESSAGE);
-            PublicValues.exitApplication(-1, "No Steam installation found");
-        }
-
-        Object userSelection = JOptionPane.showInputDialog(null,
-                "Select Steam install",
-                "Multiple Steam installations found",
-                JOptionPane.INFORMATION_MESSAGE, null,
-                userFriendlyNames.toArray(),
-                userFriendlyNames.get(0)
-        );
-
-        if(userSelection == null) PublicValues.exitApplication(-1, "User aborted Steam selection"); //User aborted installation
-
-        return steamInstalls.get(userFriendlyNames.indexOf((String) userSelection));
     }
 
     private String promptUserForManualPathSelection(String title, JFrame parent, String searchForInside) {
@@ -536,17 +369,11 @@ public class TLDPatcher {
         fileChooser.setDialogTitle(title);
         fileChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
 
-        if(fileChooser.showOpenDialog(parent) == JFileChooser.CANCEL_OPTION) PublicValues.exitApplication(-1, "User aborted directory selection"); //User aborted
+        if(fileChooser.showOpenDialog(parent) == JFileChooser.CANCEL_OPTION) {
+            throw PublicValues.exitApplication(-1, "User aborted directory selection");
+        }
 
         if(!new File(fileChooser.getSelectedFile(), searchForInside).exists()) {
-            if(PublicValues.osType == OSDetect.OSType.MacOS) {
-                JOptionPane.showMessageDialog(parent,
-                        "Wrong folder! Because of MacOS we have to close the Workshop! Open it again to select a folder",
-                        "Can't continue",
-                        JOptionPane.ERROR_MESSAGE
-                );
-                PublicValues.exitApplication(-1, "Wrong directory selected on macOS");
-            }
             return promptUserForManualPathSelection(title, parent, searchForInside);
         }
 
