@@ -81,18 +81,23 @@ public class PathFinder {
 
         logger.info("Finding steam path");
 
+        // Used if no installation has the game, e.g. because it isn't installed yet
+        String fallback = null;
+
         for (String steamPath : possibleSteamPaths.get(PublicValues.osType)) {
             File steam = new File(steamPath);
 
             logger.info("Checking: '" + steamPath + "'. Exists:" + steam.exists());
             if (steam.exists()) {
                 if(Arrays.asList(Objects.requireNonNull(steam.list())).contains("steamapps")) {
-                    return steamPath;
+                    if (findTLDInLibraries(steamPath) != null) return steamPath;
+                    logger.info("The Long Drive isn't in a library of '" + steamPath + "'");
+                    if (fallback == null) fallback = steamPath;
                 } else logger.info("Steam path '" + steamPath + "' doesn't contain steamapps directory. Ignoring");
             }
         }
 
-        return null;
+        return fallback;
     }
 
     /**
@@ -137,22 +142,26 @@ public class PathFinder {
             if (!tldPath.exists()) return null;
             return tldPath.getAbsolutePath();
         } else if (PublicValues.osType == OSDetect.OSType.Windows || PublicValues.osType == OSDetect.OSType.Linux) {
-            try {
-                JsonObject root = VDF.toJsonObject(TextFiles.read(Paths.get(PublicValues.steamPath, "steamapps", "libraryfolders.vdf")), true);
-                for (JsonElement libraryFolder : root.getAsJsonArray("libraryfolders")) {
-                    String path = libraryFolder.getAsJsonObject().get("path").getAsString();
-                    File tldPath = Paths.get(path, "steamapps", "common", "The Long Drive").toFile();
+            return findTLDInLibraries(PublicValues.steamPath);
+        }
 
-                    if (!tldPath.exists()) {
-                        continue;
-                    }
+        return null;
+    }
 
+    private static String findTLDInLibraries(String steamPath) {
+        try {
+            JsonObject root = VDF.toJsonObject(TextFiles.read(Paths.get(steamPath, "steamapps", "libraryfolders.vdf")), true);
+            for (JsonElement libraryFolder : root.getAsJsonArray("libraryfolders")) {
+                String path = libraryFolder.getAsJsonObject().get("path").getAsString();
+                File tldPath = Paths.get(path, "steamapps", "common", "The Long Drive").toFile();
+
+                if (tldPath.exists()) {
                     return tldPath.getAbsolutePath();
                 }
-            } catch (IOException e) {
-                logger.info("Couldn't read the libraryfolders.vdf: " + e.getMessage());
-                return null;
             }
+        } catch (IOException | RuntimeException e) {
+            // RuntimeException: malformed or unexpected file contents
+            logger.info("Couldn't read the libraryfolders.vdf of '" + steamPath + "': " + e.getMessage());
         }
 
         return null;

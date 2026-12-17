@@ -185,14 +185,12 @@ public class ModDisplay extends JLayeredPane {
             }
         }
 
-        Component lastComponent;
-        try {
-            lastComponent = modsPanel.getComponents()[modsPanel.getComponentCount() - 1];
-        }catch (ArrayIndexOutOfBoundsException e) {
-            if (modsPanel.getComponentCount() == 0) return;
-            lastComponent = modsPanel.getComponents()[0];
+        int calcY = 0;
+        int count = modsPanel.getComponentCount();
+        if (count > 0) {
+            Component lastComponent = modsPanel.getComponents()[count - 1];
+            calcY = lastComponent.getY() + lastComponent.getHeight() + 3;
         }
-        int calcY = lastComponent.getY() + lastComponent.getHeight() + 3;
 
         modsPanel.setSize(new Dimension(modsPanel.getWidth(), calcY));
         modsPanel.setPreferredSize(new Dimension(modsPanel.getWidth(), calcY));
