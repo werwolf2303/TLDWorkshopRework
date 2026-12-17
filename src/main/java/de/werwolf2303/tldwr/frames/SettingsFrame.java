@@ -1,5 +1,7 @@
 package de.werwolf2303.tldwr.frames;
 
+import de.werwolf2303.tldwr.utils.TextFiles;
+import java.nio.file.Paths;
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
 import de.werwolf2303.tldwr.PublicValues;
@@ -11,7 +13,6 @@ import javax.swing.border.TitledBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.awt.event.*;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.util.ArrayList;
 
@@ -59,7 +60,7 @@ public class SettingsFrame {
             public void actionPerformed(ActionEvent e) {
                 new TLDPatcher().uninstall();
                 JOptionPane.showMessageDialog(null, "Uninstall complete");
-                PublicValues.exitApplication(0, "Uninstall finished");
+                System.exit(0);
             }
         });
 
@@ -125,8 +126,8 @@ public class SettingsFrame {
         PublicValues.workshopConfig.checkForModUpdates = checkModUpdates.isSelected();
         PublicValues.workshopConfig.numberOfModsPerPage = (int) numberOfPPPL.getValue();
 
-        try (FileWriter writer = new FileWriter(PublicValues.tldWorkshopConfigPath)) {
-            writer.write(PublicValues.gson.toJson(PublicValues.workshopConfig));
+        try {
+            TextFiles.write(Paths.get(PublicValues.tldWorkshopConfigPath), PublicValues.gson.toJson(PublicValues.workshopConfig));
         } catch (IOException e) {
             JOptionPane.showMessageDialog(null, "Failed to save: " + e.getMessage());
         }

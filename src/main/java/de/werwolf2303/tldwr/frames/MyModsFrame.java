@@ -1,5 +1,6 @@
 package de.werwolf2303.tldwr.frames;
 
+import de.werwolf2303.tldwr.utils.OSDetect;
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
 import com.intellij.uiDesigner.core.Spacer;
@@ -53,15 +54,18 @@ public class MyModsFrame {
         modsFolderButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                if (Desktop.isDesktopSupported()) {
-                    try {
-                        Desktop.getDesktop().open(new File(PublicValues.tldUserPath, "Mods"));
-                    } catch (IOException ex) {
-                        PublicValues.logException("Failed to open mods directory", ex);
-                        JOptionPane.showMessageDialog(null, "Failed to open directory");
+                File modsFolder = new File(PublicValues.tldUserPath, "Mods");
+                try {
+                    if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.OPEN)) {
+                        Desktop.getDesktop().open(modsFolder);
+                    } else if (PublicValues.osType == OSDetect.OSType.Linux) {
+                        Runtime.getRuntime().exec(new String[]{"xdg-open", modsFolder.getAbsolutePath()});
+                    } else {
+                        JOptionPane.showMessageDialog(null, "Not supported on your Operating System");
                     }
-                } else {
-                    JOptionPane.showMessageDialog(null, "Not supported on your Operating System");
+                } catch (IOException ex) {
+                    PublicValues.logException("Failed to open mods directory", ex);
+                    JOptionPane.showMessageDialog(null, "Failed to open directory");
                 }
             }
         });

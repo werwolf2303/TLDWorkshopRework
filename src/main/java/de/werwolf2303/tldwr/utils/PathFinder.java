@@ -4,12 +4,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import de.werwolf2303.tldwr.PublicValues;
 import de.werwolf2303.tldwr.vdfParser.VDF;
-import org.apache.commons.io.IOUtils;
 
+import javax.swing.filechooser.FileSystemView;
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.Charset;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
 import java.util.logging.Logger;
@@ -97,18 +97,33 @@ public class PathFinder {
 
     /**
      * Returns the path of the tld data directory e.g. C:/Users/USER/Documents/TheLongDrive
-     * @return {String | Null} Returns the appropriate tld data directory, or null if OS is not recognized or macOS.
+     * Under Linux the tld directory has to be known, because the Proton prefix lives in the same library.
+     * @return {String | Null} Returns the tld data directory, or null if it doesn't exist or the OS has no default.
      * @apiNote When null is returned, the user should be able to select the path manually
      */
     public static String getTLDUserPath() {
         switch (PublicValues.osType) {
             case Windows:
-                return Paths.get(System.getProperty("user.home"), "Documents", "TheLongDrive").toString();
+                // Follows a redirected Documents folder (e.g. OneDrive)
+                File documents = FileSystemView.getFileSystemView().getDefaultDirectory();
+                return existingDirectory(Paths.get(documents.getAbsolutePath(), "TheLongDrive"));
             case Linux:
-                return Paths.get(PublicValues.steamPath, "steamapps", "compatdata", "1017180", "pfx", "drive_c", "users", "steamuser", "Documents", "TheLongDrive").toString();
+                // <library>/steamapps/common/The Long Drive -> <library>/steamapps
+                Path steamApps = Paths.get(PublicValues.tldPath).getParent().getParent();
+                String userPath = existingDirectory(getProtonUserPath(steamApps));
+                if (userPath != null) return userPath;
+                return existingDirectory(getProtonUserPath(Paths.get(PublicValues.steamPath, "steamapps")));
         }
 
         return null;
+    }
+
+    private static Path getProtonUserPath(Path steamApps) {
+        return steamApps.resolve(Paths.get("compatdata", "1017180", "pfx", "drive_c", "users", "steamuser", "Documents", "TheLongDrive"));
+    }
+
+    private static String existingDirectory(Path path) {
+        return Files.isDirectory(path) ? path.toString() : null;
     }
 
     /**
@@ -123,7 +138,7 @@ public class PathFinder {
             return tldPath.getAbsolutePath();
         } else if (PublicValues.osType == OSDetect.OSType.Windows || PublicValues.osType == OSDetect.OSType.Linux) {
             try {
-                JsonObject root = VDF.toJsonObject(IOUtils.toString(Files.newInputStream(Paths.get(PublicValues.steamPath, "steamapps", "libraryfolders.vdf")), Charset.defaultCharset()), true);
+                JsonObject root = VDF.toJsonObject(TextFiles.read(Paths.get(PublicValues.steamPath, "steamapps", "libraryfolders.vdf")), true);
                 for (JsonElement libraryFolder : root.getAsJsonArray("libraryfolders")) {
                     String path = libraryFolder.getAsJsonObject().get("path").getAsString();
                     File tldPath = Paths.get(path, "steamapps", "common", "The Long Drive").toFile();

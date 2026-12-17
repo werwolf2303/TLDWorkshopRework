@@ -1,5 +1,6 @@
 package de.werwolf2303.tldwr.frames;
 
+import java.nio.charset.StandardCharsets;
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
 import com.intellij.uiDesigner.core.Spacer;
@@ -56,14 +57,14 @@ public class ModExpandedFrame {
                     Request request = new Request.Builder()
                             .url(mod.Link)
                             .build();
-                    String data = new String(PublicValues.client.newCall(request).execute().body().bytes());
+                    String data = new String(PublicValues.client.newCall(request).execute().body().bytes(), StandardCharsets.UTF_8);
 
                     FileOutputStream stream = new FileOutputStream(new File(PublicValues.tldUserPath + File.separator + "Modpacks", mod.FileName));
-                    stream.write(data.getBytes());
+                    stream.write(data.getBytes(StandardCharsets.UTF_8));
                     stream.close();
 
                     final int[] total = new int[]{0};
-                    for (String mod : data.split("\n")) {
+                    for (String mod : data.split("\\R")) {
                         if (mod.isEmpty()) continue;
                         total[0]++;
                     }

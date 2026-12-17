@@ -1,5 +1,6 @@
 package de.werwolf2303.tldwr.workshop;
 
+import de.werwolf2303.tldwr.utils.TextFiles;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -19,8 +20,6 @@ import java.net.MalformedURLException;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.channels.ConnectionPendingException;
-import java.nio.charset.Charset;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.util.ArrayList;
@@ -128,11 +127,12 @@ public class WorkshopAPI {
                 sumCount += bytesRead;
                 progress.setValue((int) sumCount);
             }
+            fileOutputStream.close();
             addModToMyMods(mod);
             if (isZip) {
-                new ZipFile(tempDownload).extractAll(
-                        new File(PublicValues.tldUserPath, "Mods").getAbsolutePath()
-                );
+                try (ZipFile zipFile = new ZipFile(tempDownload)) {
+                    zipFile.extractAll(new File(PublicValues.tldUserPath, "Mods").getAbsolutePath());
+                }
             } else {
                 copyFile(tempDownload,
                         new File(PublicValues.tldUserPath + File.separator + "Mods", mod.FileName));
@@ -141,7 +141,7 @@ public class WorkshopAPI {
             Events.triggerEvent(TLDWREvents.DOWNLOAD_FINISHED.getName());
         } catch (IOException e) {
             PublicValues.logException("Failed to download mod", e);
-            JOptionPane.showMessageDialog(null, "Failed to download mod");
+            JOptionPane.showMessageDialog(null, "Failed to download mod: " + mod.Name + "\n" + e);
         }
     }
 
@@ -154,13 +154,11 @@ public class WorkshopAPI {
     }
 
     private static void configSave(JsonObject root) throws IOException {
-        try (FileWriter writer = new FileWriter(configPath)) {
-            writer.write(gson.toJson(root));
-        }
+        TextFiles.write(configPath.toPath(), gson.toJson(root));
     }
 
     private static JsonObject configLoad() throws IOException {
-        String content = IOUtils.toString(Files.newInputStream(configPath.toPath()), Charset.defaultCharset());
+        String content = TextFiles.read(configPath.toPath());
         return JsonParser.parseString(content).getAsJsonObject();
     }
 
@@ -245,9 +243,6 @@ public class WorkshopAPI {
                 downloadSingleThreaded(mod, runnable, downloadPath, addToMyMods);
             } catch (IOException e) {
                 logger.warning("Download failed for " + mod.Name + ": " + e.getMessage());
-                SwingUtilities.invokeLater(() ->
-                        JOptionPane.showMessageDialog(null, "Failed to download mod: " + mod.Name)
-                );
             }
         }).start();
     }
@@ -273,9 +268,12 @@ public class WorkshopAPI {
                 sumCount += bytesRead;
                 runnable.run(sumCount / size * 100.0);
             }
+            fileOutputStream.close();
             if (addToMyMods) addModToMyMods(mod);
             if (isZip) {
-                new ZipFile(tempDownload).extractAll(downloadPath);
+                try (ZipFile zipFile = new ZipFile(tempDownload)) {
+                    zipFile.extractAll(downloadPath);
+                }
                 logger.info("Unzipped " + mod.FileName + " to " + downloadPath);
             } else {
                 logger.info("Copying " + mod.FileName + " to " + new File(downloadPath, mod.FileName).getAbsolutePath());
@@ -285,7 +283,7 @@ public class WorkshopAPI {
             if (addToMyMods) Events.triggerEvent(TLDWREvents.DOWNLOAD_FINISHED.getName());
         } catch (IOException e) {
             PublicValues.logException("Failed to download mod: " + mod.Name, e);
-            JOptionPane.showMessageDialog(null, "Failed to download mod: " + mod.Name);
+            JOptionPane.showMessageDialog(null, "Failed to download mod: " + mod.Name + "\n" + e);
             throw e;
         }
     }
@@ -381,6 +379,17 @@ public class WorkshopAPI {
         }
     }
 
+    // Flatpak and Snap installs have to be started through their sandbox
+    private static String[] linuxLaunchCommand(String url) {
+        if (PublicValues.steamPath.contains("/.var/app/com.valvesoftware.Steam/")) {
+            return new String[]{"flatpak", "run", "com.valvesoftware.Steam", url};
+        }
+        if (PublicValues.steamPath.contains("/snap/steam/")) {
+            return new String[]{"snap", "run", "steam", url};
+        }
+        return new String[]{new File(PublicValues.steamPath, "steam.sh").getAbsolutePath(), url};
+    }
+
     public static void runWithModPack(String txtPath, DownloadProgressRunnable callback) {
         new Thread(() -> {
             try {
@@ -389,9 +398,7 @@ public class WorkshopAPI {
                 }
                 new File(PublicValues.tldUserPath, "Modpack").mkdir();
 
-                String[] mods = IOUtils.toString(
-                        Files.newInputStream(Paths.get(txtPath)), StandardCharsets.UTF_8
-                ).split("\n");
+                String[] mods = TextFiles.read(Paths.get(txtPath)).split("\\R");
 
                 int unavailableMods = 0;
                 for (String mod : mods) {
@@ -416,10 +423,7 @@ public class WorkshopAPI {
 
                 switch (PublicValues.osType) {
                     case Linux:
-                        Runtime.getRuntime().exec(new String[]{
-                                new File(PublicValues.steamPath, "steam.sh").getAbsolutePath(),
-                                "steam://rungameid/1017180"
-                        });
+                        Runtime.getRuntime().exec(linuxLaunchCommand("steam://rungameid/1017180"));
                         break;
                     case Windows:
                         Runtime.getRuntime().exec(new String[]{
@@ -428,7 +432,7 @@ public class WorkshopAPI {
                         });
                         break;
                     default:
-                        JOptionPane.showMessageDialog(null, "Unsupported OS! Please start the game manually");
+                        JOptionPane.showMessageDialog(null, "Automatic launch isn't supported on this OS. Please start the game manually");
                 }
             } catch (IOException e) {
                 PublicValues.logException("Failed to start game with modpack", e);

@@ -1,27 +1,33 @@
 # TLDWorkshopRework
 
-<h3>Features</h3>
+## Features
+
 - Linux support
-<br>
-- Windows support
-<br>
-- MacOS support (only Whisky) (Not guaranteed because I don't have a mac anymore)
-<br>
-- All features of the original except some checks
-<br>
-- Open source and not closed source and obfuscated
-<br>
+- Windows support (untested)
+- macOS support (Whisky only; not guaranteed, as I no longer own a Mac)
+- Includes all features of the original, except for some checks
+- Fully open source — no closed-source or obfuscated code
 
-<h2>Install Instructions</h2>
-1. Download the jar from releases
-2. Double-click the jar
-3. Click 'Patch'
-4. Add this to Steam game launch options under Properties->General: <code>WINEDLLOVERRIDES="winhttp=n,b" %command%</code>
-5. Install mod
-6. Launch the game
+## Installation Instructions
 
-Why? I love the long drive, mods and I wanted it to work on the SteamDeck
+1. Download the latest `.jar` file from [Releases](https://github.com/werwolf2303/TLDWorkshopRework/releases/latest).
+2. Double-click the downloaded JAR file.
+3. Click **Patch**.
+4. **Linux / Steam Deck only:** Add the following to the game's launch options under **Properties → General** in Steam:
 
-<img src="https://github.com/werwolf2303/TLDWorkshopRework/blob/main/preview.png?raw=true" width="400">
+   ```bash
+   WINEDLLOVERRIDES="winhttp=n,b" %command%
+   ```
 
-<a href="https://github.com/werwolf2303/TLDWorkshopRework/releases/latest/download/TLDWorkshopRework.jar">Download
+   *Skip this step on Windows.*
+
+5. Install the mod.
+6. Launch the game.
+
+## Preview
+
+![TLDWorkshopRework Preview](https://github.com/werwolf2303/TLDWorkshopRework/blob/main/preview.png?raw=true)
+
+## Download
+
+[**Download the latest version**](https://github.com/werwolf2303/TLDWorkshopRework/releases/latest/download/TLDWorkshopRework.jar)

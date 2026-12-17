@@ -1,5 +1,8 @@
 package de.werwolf2303.tldwr.TLDPatcher;
 
+import com.google.gson.JsonParseException;
+import de.werwolf2303.tldwr.utils.TextFiles;
+import java.nio.file.Path;
 import de.werwolf2303.tldwr.Initiator;
 import de.werwolf2303.tldwr.PublicValues;
 import de.werwolf2303.tldwr.config.PatcherConfig;
@@ -8,10 +11,8 @@ import de.werwolf2303.tldwr.config.WorkshopConfig;
 import de.werwolf2303.tldwr.utils.PathFinder;
 import net.lingala.zip4j.ZipFile;
 import org.apache.commons.io.FileUtils;
-import org.apache.commons.io.IOUtils;
 import javax.swing.*;
 import java.io.*;
-import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
@@ -34,16 +35,7 @@ public class TLDPatcher {
         PublicValues.tldWorkshopPathConfigPath = Paths.get(PublicValues.tldWorkshopPath, "path.json").toString();
         logger.info("TLD patcher path config path: " + PublicValues.tldWorkshopPathConfigPath);
 
-        File tldWorkshopPathConfig = new File(PublicValues.tldWorkshopPathConfigPath);
-        if(!tldWorkshopPathConfig.exists()) {
-            try {
-                if (!tldWorkshopPathConfig.createNewFile()) {
-                    throw PublicValues.exitApplication(-1, "Failed to create workshop config");
-                }
-            }catch (IOException e) {
-                throw PublicValues.exitApplication(-1, "Failed to create workshop config: " + e.getMessage());
-            }
-
+        if (!loadPathConfig()) {
             switch (PublicValues.osType) {
                 case MacOS:
                 case Windows:
@@ -58,32 +50,7 @@ public class TLDPatcher {
                     PublicValues.steamPath = promptUserForManualPathSelection("Unknown Operating System! Please select the Steam install directory that manages The Long Drive", null, "steamapps");
             }
 
-            try (FileWriter writer = new FileWriter(PublicValues.tldWorkshopPathConfigPath)) {
-                PathConfig pathConfig = new PathConfig();
-                pathConfig.tldPath = PublicValues.tldPath;
-                pathConfig.tldUserPath = PublicValues.tldUserPath;
-                pathConfig.steamPath = PublicValues.steamPath;
-
-                writer.write(PublicValues.gson.toJson(pathConfig));
-                logger.info("Created path.json and wrote defaults");
-            } catch (IOException e) {
-                JOptionPane.showMessageDialog(null, "Failed to create path.json! Game path will be lost after closing the Workshop.");
-            }
-        }else{
-            try {
-                PathConfig pathConfig = PublicValues.gson.fromJson(new FileReader(PublicValues.tldWorkshopPathConfigPath), PathConfig.class);
-                PublicValues.tldPath = pathConfig.tldPath;
-                PublicValues.tldUserPath = pathConfig.tldUserPath;
-                PublicValues.steamPath = pathConfig.steamPath;
-
-                logger.info("Loaded patcher path config");
-                logger.info("TLDPath: " + PublicValues.tldPath);
-                logger.info("TLDUserPath: " + PublicValues.tldUserPath);
-                logger.info("SteamPath: " + PublicValues.steamPath);
-            } catch (NullPointerException | IOException e) {
-                JOptionPane.showMessageDialog(null, "Failed to read path config: " + e.getMessage());
-                throw PublicValues.exitApplication(-1, "Failed to read path config");
-            }
+            savePathConfig();
         }
 
         PublicValues.tldPatcherConfigPath = Paths.get(PublicValues.tldUserPath, "Mods", "patcher.tldwr").toString();
@@ -95,11 +62,11 @@ public class TLDPatcher {
                 throw PublicValues.exitApplication(-1, "Failed to create mods folder");
             }
 
-            try (FileWriter writer = new FileWriter(PublicValues.tldPatcherConfigPath)) {
+            try {
                 PatcherConfig patcherConfig = new PatcherConfig();
                 patcherConfig.gameVersion = getGameVersion();
 
-                writer.write(PublicValues.gson.toJson(patcherConfig));
+                TextFiles.write(Paths.get(PublicValues.tldPatcherConfigPath), PublicValues.gson.toJson(patcherConfig));
             } catch (IOException e) {
                 throw PublicValues.exitApplication(-1, "Failed to create patcher config: " + e.getMessage());
             }
@@ -118,6 +85,54 @@ public class TLDPatcher {
         File modPackFolder = new File(PublicValues.tldUserPath, "Modpack");
         if (!modpacksFolder.exists() && !modPackFolder.mkdir()){
             throw PublicValues.exitApplication(-1, "Failed to create Modpack folder");
+        }
+    }
+
+    /**
+     * Returns false if path.json is missing, unreadable, incomplete or points to directories that don't exist
+     */
+    private boolean loadPathConfig() {
+        Path path = Paths.get(PublicValues.tldWorkshopPathConfigPath);
+        if (!Files.exists(path)) return false;
+
+        try {
+            PathConfig pathConfig = PublicValues.gson.fromJson(TextFiles.read(path), PathConfig.class);
+            if (pathConfig == null || !isDirectory(pathConfig.tldPath) || !isDirectory(pathConfig.tldUserPath)
+                    || !isDirectory(pathConfig.steamPath)) {
+                logger.info("Path config is incomplete or outdated. Searching paths again");
+                return false;
+            }
+
+            PublicValues.tldPath = pathConfig.tldPath;
+            PublicValues.tldUserPath = pathConfig.tldUserPath;
+            PublicValues.steamPath = pathConfig.steamPath;
+
+            logger.info("Loaded patcher path config");
+            logger.info("TLDPath: " + PublicValues.tldPath);
+            logger.info("TLDUserPath: " + PublicValues.tldUserPath);
+            logger.info("SteamPath: " + PublicValues.steamPath);
+            return true;
+        } catch (IOException | JsonParseException e) {
+            PublicValues.logException("Failed to read path config", e);
+            return false;
+        }
+    }
+
+    private boolean isDirectory(String path) {
+        return path != null && new File(path).isDirectory();
+    }
+
+    private void savePathConfig() {
+        PathConfig pathConfig = new PathConfig();
+        pathConfig.tldPath = PublicValues.tldPath;
+        pathConfig.tldUserPath = PublicValues.tldUserPath;
+        pathConfig.steamPath = PublicValues.steamPath;
+
+        try {
+            TextFiles.write(Paths.get(PublicValues.tldWorkshopPathConfigPath), PublicValues.gson.toJson(pathConfig));
+            logger.info("Created path.json and wrote defaults");
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(null, "Failed to create path.json! Game path will be lost after closing the Workshop.");
         }
     }
 
@@ -143,8 +158,8 @@ public class TLDPatcher {
     }
 
     private String getGameVersion() throws IOException {
-        String output = IOUtils.toString(Files.newInputStream(Paths.get(PublicValues.tldPath, "TheLongDrive_Data", "news.txt")), Charset.defaultCharset());
-        for(String s : output.split("\n")) {
+        String output = TextFiles.read(Paths.get(PublicValues.tldPath, "TheLongDrive_Data", "news.txt"));
+        for(String s : output.split("\\R")) {
             if(s.startsWith("v") && s.contains(":")) {
                 return s.replace(":", "");
             }
@@ -156,11 +171,11 @@ public class TLDPatcher {
     public void startPatching() {
         installModloader();
 
-        try (FileWriter writer = new FileWriter(PublicValues.tldPatcherConfigPath)) {
+        try {
             PatcherConfig patcherConfig = new PatcherConfig();
             patcherConfig.gameVersion = getGameVersion();
 
-            writer.write(PublicValues.gson.toJson(patcherConfig));
+            TextFiles.write(Paths.get(PublicValues.tldPatcherConfigPath), PublicValues.gson.toJson(patcherConfig));
         } catch (IOException e) {
             PublicValues.logException("Failed to load patcher config", e);
             JOptionPane.showMessageDialog(null, "Failed to load config");
@@ -213,7 +228,6 @@ public class TLDPatcher {
     }
 
     public void uninstall() {
-        cleanTLDLoaderInstall();
         removeTLDModifications();
 
         try {
@@ -225,8 +239,8 @@ public class TLDPatcher {
 
     public boolean needPatching() {
         try {
-            PatcherConfig patcherConfig = PublicValues.gson.fromJson(new FileReader(PublicValues.tldPatcherConfigPath), PatcherConfig.class);
-            if (!patcherConfig.gameVersion.equals(getGameVersion())) {
+            PatcherConfig patcherConfig = PublicValues.gson.fromJson(TextFiles.read(Paths.get(PublicValues.tldPatcherConfigPath)), PatcherConfig.class);
+            if (!patcherConfig.gameVersion.trim().equals(getGameVersion().trim())) {
                 logger.info("Game downgrade or upgraded. Prompting for patching");
                 return true;
             }
@@ -368,8 +382,10 @@ public class TLDPatcher {
         JFileChooser fileChooser = new JFileChooser();
         fileChooser.setDialogTitle(title);
         fileChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        // Steam and Wine directories are often hidden (e.g. ~/Library, ~/.var)
+        fileChooser.setFileHidingEnabled(false);
 
-        if(fileChooser.showOpenDialog(parent) == JFileChooser.CANCEL_OPTION) {
+        if(fileChooser.showOpenDialog(parent) != JFileChooser.APPROVE_OPTION) {
             throw PublicValues.exitApplication(-1, "User aborted directory selection");
         }
 

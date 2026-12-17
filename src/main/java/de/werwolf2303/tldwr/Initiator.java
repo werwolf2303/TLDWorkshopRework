@@ -1,5 +1,6 @@
 package de.werwolf2303.tldwr;
 
+import de.werwolf2303.tldwr.utils.TextFiles;
 import com.jtattoo.plaf.luna.LunaLookAndFeel;
 import com.squareup.okhttp.OkHttpClient;
 import de.werwolf2303.tldwr.TLDPatcher.TLDPatcher;
@@ -11,8 +12,6 @@ import de.werwolf2303.tldwr.workshop.WorkshopAPI;
 
 import javax.swing.*;
 import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.Paths;
 import java.util.logging.Logger;
@@ -57,12 +56,10 @@ public class Initiator {
                 }
 
                 WorkshopConfig config = new WorkshopConfig();
-                try (FileWriter writer = new FileWriter(workshopConfig)) {
-                    writer.write(PublicValues.gson.toJson(config));
-                }
+                TextFiles.write(workshopConfig.toPath(), PublicValues.gson.toJson(config));
             }
 
-            PublicValues.workshopConfig = PublicValues.gson.fromJson(new FileReader(workshopConfig), WorkshopConfig.class);
+            PublicValues.workshopConfig = PublicValues.gson.fromJson(TextFiles.read(workshopConfig.toPath()), WorkshopConfig.class);
             logger.info("Config path: " + workshopConfig.getAbsolutePath());
         } catch (IOException e) {
             throw PublicValues.exitApplication(-1, "Couldn't create config.tldwr: " + e.getMessage());

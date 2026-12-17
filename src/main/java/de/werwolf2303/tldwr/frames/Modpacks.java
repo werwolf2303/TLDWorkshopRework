@@ -101,7 +101,7 @@ public class Modpacks {
                 }
                 try {
                     FileOutputStream stream = new FileOutputStream(new File(Paths.get(PublicValues.tldUserPath, "Modpacks", nameTextField.getText() + ".txt").toUri()));
-                    stream.write(fileBuilder.toString().getBytes());
+                    stream.write(fileBuilder.toString().getBytes(StandardCharsets.UTF_8));
                     stream.close();
 
                     JOptionPane.showMessageDialog(null, "Modpack created in: " + Paths.get(PublicValues.tldUserPath, "Modpacks", nameTextField.getText() + ".txt"));
