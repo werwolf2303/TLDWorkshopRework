@@ -6,6 +6,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import static de.werwolf2303.tldwr.database.Fixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -65,6 +69,37 @@ class InstalledModsTest {
         InstalledMods mods = new InstalledMods(folder);
         installed(mods, "a", "A.dll");
         assertTrue(mods.isOutdated(mod("a", bytes("changed"), "files/a.dll", "A.dll")));
+    }
+
+    @Test
+    void showsManuallyAddedMods() throws Exception {
+        Mod known = mod("known", bytes("known"), "files/k.dll", "Known.dll");
+        Files.write(folder.resolve("Renamed.dll"), bytes("known"));
+        Files.write(folder.resolve("Own.dll"), bytes("own"));
+        Files.write(folder.resolve("readme.txt"), bytes("text"));
+        InstalledMods mods = new InstalledMods(folder, () -> Collections.singletonList(known));
+        installed(mods, "a", "A.dll");
+
+        List<Mod> all = mods.all();
+        assertEquals(Arrays.asList("a", "Own.dll", "known"),
+                all.stream().map(m -> m.Name).collect(Collectors.toList()));
+        assertTrue(mods.contains(known));
+        assertFalse(mods.isOutdated(known));
+        assertEquals("Known.dll", known.FileName);
+
+        mods.remove(all.get(1));
+        assertFalse(Files.exists(folder.resolve("Own.dll")));
+        assertTrue(Files.exists(folder.resolve("Renamed.dll")));
+        assertEquals(1, new InstalledMods(folder).all().stream().filter(m -> !m.Manual).count());
+    }
+
+    @Test
+    void installingTakesOverAManualFile() throws Exception {
+        Files.write(folder.resolve("A.dll"), bytes("old"));
+        InstalledMods mods = new InstalledMods(folder);
+        installed(mods, "a", "A.dll");
+        assertEquals(1, mods.all().size());
+        assertFalse(mods.all().get(0).Manual);
     }
 
     @Test

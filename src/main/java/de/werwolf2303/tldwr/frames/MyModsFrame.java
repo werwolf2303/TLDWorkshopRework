@@ -107,8 +107,12 @@ public class MyModsFrame {
         deleteButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
+                WorkshopAPI.Mod mod = PublicValues.lastHighlightedMod.mod;
+                if (mod.Manual && JOptionPane.showConfirmDialog(null,
+                        "You added " + mod.FileName + " yourself. Delete the file from your Mods folder?",
+                        "Delete mod", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) return;
                 try {
-                    WorkshopAPI.removeModFromMyMods(PublicValues.lastHighlightedMod.mod);
+                    WorkshopAPI.removeModFromMyMods(mod);
                     refreshButton.getActionListeners()[refreshButton.getActionListeners().length - 1].actionPerformed(null); //Refresh mods
                     workshopFrame.refreshButton.getActionListeners()[workshopFrame.refreshButton.getActionListeners().length - 1].actionPerformed(null); //Refresh mods in workshop
                 } catch (IOException ex) {

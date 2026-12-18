@@ -166,6 +166,7 @@ public class Modpacks {
 
     public void loadMods() {
         for (WorkshopAPI.Mod mod : WorkshopAPI.getInstalledMods()) {
+                if (mod.Manual) continue; // Modpacks can only contain workshop mods
                 JCheckBox checkBox = new JCheckBox(mod.FileName);
                 checkBox.setSelected(true);
                 modListTree.getModel().addElement(checkBox);

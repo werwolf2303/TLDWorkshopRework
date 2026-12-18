@@ -8,10 +8,15 @@ import de.werwolf2303.tldwr.workshop.WorkshopAPI.Mod;
 
 import java.io.IOException;
 import java.nio.file.*;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.*;
+import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * The list of installed mods (Mods/mods.tldwr)
+ * The installed mods: those listed in Mods/mods.tldwr and DLLs the user put into the folder
  */
 public class InstalledMods {
     private static class Store {
@@ -23,7 +28,17 @@ public class InstalledMods {
     private final Path modsFolder;
     private final List<Mod> mods = new ArrayList<>();
 
+    private final Supplier<List<Mod>> known;
+    // Keyed by path, size and modification time, so unchanged files are only hashed once
+    private final Map<String, String> hashes = new HashMap<>();
+
     public InstalledMods(Path modsFolder) throws IOException {
+        this(modsFolder, Collections::emptyList);
+    }
+
+    /** @param known The mods of the database, used to recognize manually added files */
+    public InstalledMods(Path modsFolder, Supplier<List<Mod>> known) throws IOException {
+        this.known = known;
         this.modsFolder = modsFolder;
         this.file = modsFolder.resolve("mods.tldwr");
         load();
@@ -45,7 +60,73 @@ public class InstalledMods {
     }
 
     public synchronized List<Mod> all() {
-        return new ArrayList<>(mods);
+        List<Mod> all = new ArrayList<>(mods);
+        all.addAll(manual());
+        return all;
+    }
+
+    /** DLLs in the mods folder that the workshop didn't install */
+    private List<Mod> manual() {
+        Set<String> tracked = new HashSet<>();
+        for (Mod mod : mods) {
+            for (String file : filesOf(mod)) tracked.add(file.toLowerCase(Locale.ROOT));
+        }
+
+        List<Path> files;
+        try (Stream<Path> list = Files.list(modsFolder)) {
+            files = list.filter(Files::isRegularFile).filter(path -> {
+                String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+                return name.endsWith(".dll") && !tracked.contains(name);
+            }).sorted().collect(Collectors.toList());
+        } catch (IOException e) {
+            return Collections.emptyList();
+        }
+
+        List<Mod> manual = new ArrayList<>();
+        for (Path file : files) {
+            String name = file.getFileName().toString();
+            Mod mod = recognize(file, manual);
+            if (mod == null) {
+                mod = new Mod();
+                mod.Name = name;
+                mod.Version = mod.Author = mod.Date = mod.Changelog = mod.Category = "";
+                mod.Description = "Added manually";
+            }
+            mod.FileName = name;
+            mod.Installs = Collections.singletonList(name);
+            mod.Manual = true;
+            manual.add(mod);
+        }
+        return manual;
+    }
+
+    /** @return A copy of the database entry with exactly this content, or null */
+    private Mod recognize(Path file, List<Mod> alreadyFound) {
+        String hash = hash(file);
+        if (hash == null) return null;
+        for (Mod mod : known.get()) {
+            if (!hash.equals(mod.Sha256) || mod.Path == null || !mod.Path.endsWith(".dll")) continue;
+            if (mods.stream().anyMatch(m -> same(m, mod)) || alreadyFound.stream().anyMatch(m -> same(m, mod))) continue;
+            return gson.fromJson(gson.toJson(mod), Mod.class);
+        }
+        return null;
+    }
+
+    private String hash(Path file) {
+        try {
+            String key = file + "|" + Files.size(file) + "|" + Files.getLastModifiedTime(file).toMillis();
+            String hash = hashes.get(key);
+            if (hash == null) {
+                StringBuilder hex = new StringBuilder();
+                for (byte b : MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))) {
+                    hex.append(String.format("%02x", b & 0xff));
+                }
+                hashes.put(key, hash = hex.toString());
+            }
+            return hash;
+        } catch (IOException | NoSuchAlgorithmException e) {
+            return null;
+        }
     }
 
     /** Entries written by older versions have no id, they are matched by name */
@@ -55,7 +136,7 @@ public class InstalledMods {
     }
 
     public synchronized boolean contains(Mod mod) {
-        return mods.stream().anyMatch(m -> same(m, mod));
+        return all().stream().anyMatch(m -> same(m, mod));
     }
 
     public synchronized boolean isOutdated(Mod latest) {
@@ -68,7 +149,7 @@ public class InstalledMods {
     }
 
     public synchronized void add(Mod mod) throws IOException {
-        for (Mod old : all()) {
+        for (Mod old : new ArrayList<>(mods)) {
             if (same(old, mod)) {
                 // An update may no longer ship all files of the old version
                 mods.remove(old);
@@ -80,7 +161,12 @@ public class InstalledMods {
     }
 
     public synchronized void remove(Mod mod) throws IOException {
-        for (Mod installed : all()) {
+        if (mod.Manual) {
+            Path file = modsFolder.resolve(mod.FileName);
+            if (modsFolder.equals(file.getParent())) Files.deleteIfExists(file);
+            return;
+        }
+        for (Mod installed : new ArrayList<>(mods)) {
             if (same(installed, mod)) {
                 mods.remove(installed);
                 deleteFiles(installed, Collections.emptyList());

@@ -45,6 +45,8 @@ public class WorkshopAPI {
         public List<String> Installs;
         public List<String> Dependencies;
         public List<String> ModIds;
+        /** A file the user added, never saved to mods.tldwr */
+        public transient boolean Manual;
     }
 
     @FunctionalInterface
@@ -55,7 +57,7 @@ public class WorkshopAPI {
     public WorkshopAPI() {
         logger.info("Initializing Workshop API");
         try {
-            installed = new InstalledMods(Paths.get(PublicValues.tldUserPath, "Mods"));
+            installed = new InstalledMods(Paths.get(PublicValues.tldUserPath, "Mods"), () -> database.mods);
         } catch (IOException e) {
             throw PublicValues.exitApplication(-1, "Couldn't read the installed mods: " + e.getMessage());
         }
