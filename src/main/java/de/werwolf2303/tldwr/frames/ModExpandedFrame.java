@@ -1,10 +1,9 @@
 package de.werwolf2303.tldwr.frames;
 
-import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import com.intellij.uiDesigner.core.GridConstraints;
 import com.intellij.uiDesigner.core.GridLayoutManager;
 import com.intellij.uiDesigner.core.Spacer;
-import com.squareup.okhttp.Request;
 import de.werwolf2303.tldwr.Events;
 import de.werwolf2303.tldwr.PublicValues;
 import de.werwolf2303.tldwr.TLDWREvents;
@@ -16,9 +15,7 @@ import javax.swing.plaf.FontUIResource;
 import javax.swing.text.StyleContext;
 import java.awt.*;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.net.MalformedURLException;
 import java.util.Locale;
 
 public class ModExpandedFrame {
@@ -54,29 +51,17 @@ public class ModExpandedFrame {
                 try {
                     progressBar.setVisible(true);
 
-                    Request request = new Request.Builder()
-                            .url(mod.Link)
-                            .build();
-                    String data = new String(PublicValues.client.newCall(request).execute().body().bytes(), StandardCharsets.UTF_8);
-
-                    FileOutputStream stream = new FileOutputStream(new File(PublicValues.tldUserPath + File.separator + "Modpacks", mod.FileName));
-                    stream.write(data.getBytes(StandardCharsets.UTF_8));
-                    stream.close();
-
-                    final int[] total = new int[]{0};
-                    for (String mod : data.split("\\R")) {
-                        if (mod.isEmpty()) continue;
-                        total[0]++;
-                    }
+                    Path list = WorkshopAPI.saveModPack(mod);
+                    final int total = mod.ModIds.size();
 
                     final int[] current = new int[]{0};
 
                     WorkshopAPI.runWithModPack(
-                            new File(PublicValues.tldUserPath + File.separator + "Modpacks", mod.FileName).getAbsolutePath(),
+                            list.toString(),
                             percentage -> {
                                 if (percentage == 100) {
                                     current[0]++;
-                                    status.setText(current[0] + "/" + total[0]);
+                                    status.setText(current[0] + "/" + total);
                                 }
                                 progressBar.setValue((int) percentage);
                             }
@@ -88,9 +73,9 @@ public class ModExpandedFrame {
                 }
             } else {
                 progressBar.setVisible(true);
-                WorkshopAPI.download(mod, percentage -> {
-                    progressBar.setValue((int) percentage);
-                });
+                WorkshopAPI.download(mod,
+                        percentage -> SwingUtilities.invokeLater(() -> progressBar.setValue((int) percentage)),
+                        () -> progressBar.setVisible(false));
             }
         });
 
@@ -126,16 +111,13 @@ public class ModExpandedFrame {
 
         modDescriptionAndChangelog.setText("<a>Description:</a><br><br>" + mod.Description + "<br><br><br><a>Changelog:</a><br><br>" + mod.Changelog);
 
-        try {
-            modImage.setImage(WorkshopAPI.getImageStream(mod.PictureLink));
-        } catch (MalformedURLException me) {
+        modImage.clear();
+        if (mod.PictureLink != null && !mod.PictureLink.isEmpty()) {
             try {
-                modImage.setImage(WorkshopAPI.getImageStream("https://gitlab.com/KolbenLP/WorkshopTLDMods/-/raw/WorkshopDatabase8.6/picture/Bild_2023-03-18_174359456.png"));
-            } catch (IOException ioe) {
-                PublicValues.logException("Failed loading fallback mod image", ioe);
+                modImage.setImage(WorkshopAPI.getImageStream(mod.PictureLink));
+            } catch (IOException e) {
+                PublicValues.logException("Failed loading mod image", e);
             }
-        } catch (IOException e) {
-            PublicValues.logException("Failed loading mod image", e);
         }
 
         PublicValues.mainFrame.switchView(MainFrame.Views.ModDetailedView);

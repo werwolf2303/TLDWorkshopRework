@@ -89,18 +89,7 @@ public class ModDisplay extends JLayeredPane {
     }
 
     public void addMod(WorkshopAPI.Mod mod, boolean disableExtendedFrame) {
-        if (ignoreInstalledMods) {
-            try {
-                for (WorkshopAPI.Mod entry : WorkshopAPI.getInstalledMods()) {
-                    if (entry.Name.equals(mod.Name)) {
-                        return;
-                    }
-                }
-            } catch (IOException e) {
-                PublicValues.logException("Failed loading installed mods", e);
-                JOptionPane.showMessageDialog(null, "Failed to get installed mods");
-            }
-        }
+        if (ignoreInstalledMods && WorkshopAPI.isInstalled(mod)) return;
         mods.add(mod);
         modules.add(ModDisplayModule.init(mod, backgroundColor, disableExtendedFrame, singleClick, isModPacks));
     }

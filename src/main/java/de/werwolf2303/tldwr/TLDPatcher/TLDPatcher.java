@@ -1,5 +1,6 @@
 package de.werwolf2303.tldwr.TLDPatcher;
 
+import de.werwolf2303.tldwr.http.Http;
 import com.google.gson.JsonParseException;
 import de.werwolf2303.tldwr.utils.TextFiles;
 import java.nio.file.Path;
@@ -279,7 +280,7 @@ public class TLDPatcher {
         String managedPath = Paths.get(PublicValues.tldPath, "TheLongDrive_Data", "Managed").toString();
 
         try {
-            Files.copy(PublicValues.tldLoaderDownloadURL.openStream(), Paths.get(managedPath, "TLDLoader.dll"), StandardCopyOption.REPLACE_EXISTING);
+            Http.saveTo(PublicValues.tldLoaderDownloadURL.toString(), Paths.get(managedPath, "TLDLoader.dll"));
         } catch (IOException e) {
             throw outputInstallModloaderError("TLDLoader.dll", e);
         }
@@ -293,14 +294,14 @@ public class TLDPatcher {
         logger.info("Copied TLDLoaderBoostrap.dll into Managed");
 
         try {
-            Files.copy(PublicValues.monoCecilDownloadURL.openStream(), Paths.get(managedPath, "Mono.Cecil.dll"), StandardCopyOption.REPLACE_EXISTING);
+            Http.saveTo(PublicValues.monoCecilDownloadURL.toString(), Paths.get(managedPath, "Mono.Cecil.dll"));
         } catch (IOException e) {
             throw outputInstallModloaderError("Mono.Cecil.dll", e);
         }
         logger.info("Copied Mono.Cecil.dll into Managed");
 
         try {
-            Files.copy(PublicValues.zeroHarmonyDownloadURL.openStream(), Paths.get(managedPath, "0Harmony.dll"), StandardCopyOption.REPLACE_EXISTING);
+            Http.saveTo(PublicValues.zeroHarmonyDownloadURL.toString(), Paths.get(managedPath, "0Harmony.dll"));
         } catch (IOException e) {
             throw outputInstallModloaderError("0Harmony.dll", e);
         }
@@ -308,7 +309,7 @@ public class TLDPatcher {
 
         File TLDPatcher = Paths.get(System.getProperty("java.io.tmpdir"), "TLDPatcher.zip").toFile();
         try {
-            Files.copy(PublicValues.tldPatcherDownloadURL.openStream(), TLDPatcher.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            Http.saveTo(PublicValues.tldPatcherDownloadURL.toString(), TLDPatcher.toPath());
         } catch (IOException e) {
             throw outputInstallModloaderError("TLDPatcher.zip", e);
         }

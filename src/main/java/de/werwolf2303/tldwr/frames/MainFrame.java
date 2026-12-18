@@ -272,14 +272,9 @@ public class MainFrame implements Frame {
 
         PublicValues.currentFrame = this;
 
-        try {
-            ArrayList<WorkshopAPI.Mod> modsWithUpdates = WorkshopAPI.checkForModUpdates();
-            if (!modsWithUpdates.isEmpty()) {
-                new UpdateModsFrame().showIt(modsWithUpdates);
-            }
-        } catch (IOException e) {
-            PublicValues.logException("Failed to check for mod updates", e);
-            JOptionPane.showMessageDialog(null, "Failed to check for updates");
+        ArrayList<WorkshopAPI.Mod> modsWithUpdates = WorkshopAPI.checkForModUpdates();
+        if (!modsWithUpdates.isEmpty()) {
+            new UpdateModsFrame().showIt(modsWithUpdates);
         }
     }
 

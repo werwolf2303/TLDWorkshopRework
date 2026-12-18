@@ -187,11 +187,9 @@ public class WorkshopFrame {
                 runInBackground("Mods refresh after download", () -> {
                     int perPage = clampItemsPerPage();
                     modDisplay.beginLoading();
-                    WorkshopAPI.reloadMods();
                     ArrayList<WorkshopAPI.Mod> mods = getCurrentPageMods(perPage);
                     int totalMods = getCurrentTotalMods();
                     SwingUtilities.invokeLater(() -> {
-                        refreshCategoriesFromAllMods();
                         setPageText(totalMods, perPage);
                         renderMods(mods);
                     });
@@ -231,10 +229,6 @@ public class WorkshopFrame {
 
                 modDisplay.beginLoading();
                 int perPage = clampItemsPerPage();
-                if (allCategoriesSelected()) {
-                    WorkshopAPI.reloadMods();
-                    refreshCategoriesFromAllMods();
-                }
                 int totalMods = getCurrentTotalMods();
                 ArrayList<WorkshopAPI.Mod> mods = getCurrentPageMods(perPage);
                 setPageText(totalMods, perPage);
@@ -256,8 +250,6 @@ public class WorkshopFrame {
                         refreshButton.setEnabled(true);
                         itemsPerPageLabel.setEnabled(true);
                         modDisplay.removeMods();
-                        WorkshopAPI.reloadMods();
-
                         currentPageNumber = 1;
 
                         ArrayList<WorkshopAPI.Mod> mods = WorkshopAPI.getMods(0, perPage);

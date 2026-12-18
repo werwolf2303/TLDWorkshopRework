@@ -6,6 +6,7 @@ import javax.swing.*;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Locale;
 import java.util.Objects;
 
 public class SearchEngine {
@@ -80,25 +81,25 @@ public class SearchEngine {
         for (String searchTile : searchQuery.split(" ")) {
             for (WorkshopAPI.Mod mod : toSearch) {
                 try {
-                    if (mod.Name.toLowerCase().contains(searchTile)) {
+                    if (sanitizeSearchInput(mod.Name).toLowerCase(Locale.ROOT).contains(searchTile)) {
                         addToSearchEntry(mod, entries);
                     }
                 }catch (NullPointerException ignored) {
                 }
                 try {
-                    if (mod.Author.toLowerCase().contains(searchTile)) {
+                    if (sanitizeSearchInput(mod.Author).toLowerCase(Locale.ROOT).contains(searchTile)) {
                         addToSearchEntry(mod, entries);
                     }
                 } catch (NullPointerException ignored) {
                 }
                 try {
-                    if (mod.Category.toLowerCase().contains(searchTile)) {
+                    if (sanitizeSearchInput(mod.Category).toLowerCase(Locale.ROOT).contains(searchTile)) {
                         addToSearchEntry(mod, entries);
                     }
                 } catch (NullPointerException ignored) {
                 }
                 try {
-                    if (mod.Description.toLowerCase().contains(searchTile)) {
+                    if (sanitizeSearchInput(mod.Description).toLowerCase(Locale.ROOT).contains(searchTile)) {
                         addToSearchEntry(mod, entries);
                     }
                 } catch (NullPointerException ignored) {

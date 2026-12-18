@@ -1,55 +1,50 @@
 package de.werwolf2303.tldwr.workshop;
 
-import de.werwolf2303.tldwr.utils.TextFiles;
-import com.google.gson.Gson;
-import com.google.gson.JsonArray;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.squareup.okhttp.OkHttpClient;
-import com.squareup.okhttp.Request;
+import com.squareup.okhttp.ResponseBody;
 import de.werwolf2303.tldwr.Events;
 import de.werwolf2303.tldwr.PublicValues;
 import de.werwolf2303.tldwr.TLDWREvents;
-import net.lingala.zip4j.ZipFile;
-import org.apache.commons.io.IOUtils;
+import de.werwolf2303.tldwr.database.Database;
+import de.werwolf2303.tldwr.database.InstalledMods;
+import de.werwolf2303.tldwr.database.Installer;
+import de.werwolf2303.tldwr.http.Http;
+import de.werwolf2303.tldwr.utils.TextFiles;
 
 import javax.swing.*;
 import java.io.*;
-import java.net.ConnectException;
 import java.net.MalformedURLException;
-import java.net.URL;
-import java.net.URLConnection;
-import java.nio.channels.ConnectionPendingException;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import java.util.ArrayList;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
 public class WorkshopAPI {
-    private static final Gson gson = new Gson();
-    private static final String repositoryUrl = "https://kolbenlp.gitlab.io/WorkshopTLDMods";
-    private static final String modlist = "modlist_3.json";
-    private static ArrayList<Mod> modsCache;
-    private static ArrayList<Object[]> imageCache;
-    private static File configPath;
-    private static int getStreamRetries = 0;
-    private static int customRetries = 0;
+    public static final String DATABASE_URL = "https://tld.werwolf2303.de/";
+
     private static final Logger logger = PublicValues.newLogger(WorkshopAPI.class.getSimpleName());
-    private static final String modPackRepositoryUrl = "https://gitlab.com/KolbenLP/WorkshopTLDMods";
-    private static final String modPackList = "/-/raw/WorkshopDatabase8.6/Modpacks/modlist_3.json";
-    private static ArrayList<Mod> modPacksCache;
+    private static final Map<String, byte[]> imageCache = new ConcurrentHashMap<>();
+    // Replaced as a whole, so readers never see a half loaded database
+    private static volatile Database database = Database.empty();
+    private static InstalledMods installed;
 
     public static class Mod {
+        public String Id;
         public String Name;
         public String Version;
         public String Description;
         public String Date;
-        public String Link;
         public String PictureLink;
         public String FileName;
         public String Category;
         public String Changelog;
         public String Author;
+        public String Path;
+        public String Sha256;
+        public long Size;
+        public List<String> Installs;
+        public List<String> Dependencies;
+        public List<String> ModIds;
     }
 
     @FunctionalInterface
@@ -59,323 +54,211 @@ public class WorkshopAPI {
 
     public WorkshopAPI() {
         logger.info("Initializing Workshop API");
-        modsCache = new ArrayList<>();
-        imageCache = new ArrayList<>();
-        modPacksCache = new ArrayList<>();
-        checkIfModConfigIsPresent();
+        try {
+            installed = new InstalledMods(Paths.get(PublicValues.tldUserPath, "Mods"));
+        } catch (IOException e) {
+            throw PublicValues.exitApplication(-1, "Couldn't read the installed mods: " + e.getMessage());
+        }
         reloadMods();
     }
 
-    public static InputStream getImageStream(String url) throws IOException {
-        if (url.isEmpty()) throw new MalformedURLException("No image available");
-        for (Object[] object : imageCache) {
-            if (object[0].toString().equals(url)) return new ByteArrayInputStream((byte[]) object[1]);
-        }
-        byte[] imageBytes = IOUtils.toByteArray(makeGetStream(url));
-        imageCache.add(new Object[]{url, imageBytes});
-        return new ByteArrayInputStream(imageBytes);
-    }
-
-    private void checkIfModConfigIsPresent() {
-        configPath = new File(PublicValues.tldUserPath, "Mods" + File.separator + "mods.tldwr");
-
-        if (!configPath.exists()) {
-            JsonObject root = new JsonObject();
-            root.add("Mods", new JsonArray());
-            try {
-                configSave(root);
-            } catch (IOException e) {
-                PublicValues.logException("Failed writing mod store", e);
-                JOptionPane.showMessageDialog(null, "Failed to write to mod store");
-            }
-            logger.info("Wrote new config: " + configPath);
-        } else {
-            logger.info("Mod config exists");
-        }
-    }
-
-    public static ArrayList<Mod> checkForModUpdates() throws IOException {
-        ArrayList<Mod> modsWithUpdates = new ArrayList<>();
-        for (Mod mod : getInstalledMods()) {
-            int index = searchForInstalledMod(mod.Name);
-            if (index != -1 && !mod.Version.equals(getAllMods().get(index).Version)) {
-                modsWithUpdates.add(mod);
-            }
-        }
-        logger.info("Mods with updates: " + modsWithUpdates.size());
-        return modsWithUpdates;
-    }
-
-    public static void executeUpdate(Mod mod, JProgressBar progress) {
-        File tmpdir = new File(System.getProperty("java.io.tmpdir"));
-        boolean isZip = mod.Link.toLowerCase().endsWith(".zip");
-        // Download into a name distinct from mod.FileName: for zip mods, mod.FileName is the
-        // name of the FILE INSIDE the archive (e.g. "SimpleUIGaugeMod.dll"), not the archive
-        // itself, so writing/deleting the temp download under mod.FileName can collide with -
-        // and delete or overwrite - the file the archive just extracted.
-        File tempDownload = new File(tmpdir, "download_" + mod.FileName + (isZip ? ".zip" : ""));
-        try (BufferedInputStream in = new BufferedInputStream(new URL(mod.Link).openStream());
-             FileOutputStream fileOutputStream = new FileOutputStream(tempDownload)) {
-            URL url = new URL(mod.Link);
-            URLConnection con = url.openConnection();
-            progress.setMaximum(con.getContentLength());
-            byte[] dataBuffer = new byte[1024];
-            int bytesRead;
-            double sumCount = 0.0;
-            while ((bytesRead = in.read(dataBuffer, 0, 1024)) != -1) {
-                fileOutputStream.write(dataBuffer, 0, bytesRead);
-                sumCount += bytesRead;
-                progress.setValue((int) sumCount);
-            }
-            fileOutputStream.close();
-            addModToMyMods(mod);
-            if (isZip) {
-                try (ZipFile zipFile = new ZipFile(tempDownload)) {
-                    zipFile.extractAll(new File(PublicValues.tldUserPath, "Mods").getAbsolutePath());
-                }
-            } else {
-                copyFile(tempDownload,
-                        new File(PublicValues.tldUserPath + File.separator + "Mods", mod.FileName));
-            }
-            tempDownload.delete();
-            Events.triggerEvent(TLDWREvents.DOWNLOAD_FINISHED.getName());
+    public static void reloadMods() {
+        logger.info("Reloading mods");
+        try (ResponseBody body = Http.get(DATABASE_URL + "index.json")) {
+            database = Database.parse(body.string());
         } catch (IOException e) {
-            PublicValues.logException("Failed to download mod", e);
-            JOptionPane.showMessageDialog(null, "Failed to download mod: " + mod.Name + "\n" + e);
+            PublicValues.logException("Failed to fetch mods", e);
+            showMessage("Failed to fetch mods\n" + e.getMessage());
         }
     }
 
-    private static int searchForInstalledMod(String name) throws IOException {
-        ArrayList<Mod> allMods = getAllMods();
-        for (Mod mod : allMods) {
-            if (mod.Name.equals(name)) return allMods.indexOf(mod);
-        }
-        return -1;
-    }
-
-    private static void configSave(JsonObject root) throws IOException {
-        TextFiles.write(configPath.toPath(), gson.toJson(root));
-    }
-
-    private static JsonObject configLoad() throws IOException {
-        String content = TextFiles.read(configPath.toPath());
-        return JsonParser.parseString(content).getAsJsonObject();
-    }
-
-    public static void removeModFromMyMods(Mod mod) throws IOException {
-        JsonObject root = configLoad();
-        JsonArray mods = root.getAsJsonArray("Mods");
-
-        for (int i = 0; i < mods.size(); i++) {
-            JsonObject modEntry = mods.get(i).getAsJsonObject();
-            if (mod.Name.equals(modEntry.get("Name").getAsString())) {
-                if (!new File(PublicValues.tldUserPath + File.separator + "Mods",
-                        modEntry.get("FileName").getAsString()).delete()) {
-                    JOptionPane.showMessageDialog(null, "Failed to delete mod");
+    public static InputStream getImageStream(String path) throws IOException {
+        if (path == null || path.isEmpty()) throw new MalformedURLException("No image available");
+        byte[] image = imageCache.get(path);
+        if (image == null) {
+            // Pictures are named by their checksum, so the copy on disk never gets outdated
+            File cached = new File(new File(PublicValues.tldWorkshopPath, "cache"), path);
+            if (cached.isFile()) {
+                image = Files.readAllBytes(cached.toPath());
+            } else {
+                try (ResponseBody body = Http.get(DATABASE_URL + path)) {
+                    image = body.bytes();
                 }
-                mods.remove(i);
-                break;
+                Files.createDirectories(cached.getParentFile().toPath());
+                Path temp = Files.createTempFile(cached.getParentFile().toPath(), "picture", ".tmp");
+                Files.write(temp, image);
+                Files.move(temp, cached.toPath(), StandardCopyOption.REPLACE_EXISTING);
             }
+            imageCache.put(path, image);
         }
-
-        configSave(root);
-    }
-
-    private static void addModToMyMods(Mod mod) throws IOException {
-        JsonObject root = configLoad();
-        JsonArray mods = root.getAsJsonArray("Mods");
-        JsonObject newMod = gson.toJsonTree(mod).getAsJsonObject();
-
-        for (int i = 0; i < mods.size(); i++) {
-            JsonObject modEntry = mods.get(i).getAsJsonObject();
-            if (modEntry.get("Name").getAsString().equals(mod.Name)) {
-                mods.remove(i);
-                mods.add(newMod);
-                configSave(root);
-                return;
-            }
-        }
-
-        mods.add(newMod);
-        configSave(root);
-    }
-
-    private static InputStream makeGetStream(String url) throws IOException {
-        if (getStreamRetries > 4) throw new ConnectionPendingException();
-
-        OkHttpClient client = PublicValues.client;
-        client.setRetryOnConnectionFailure(true);
-        Request request = new Request.Builder().url(url).build();
-
-        try {
-            InputStream stream = client.newCall(request).execute().body().byteStream();
-            getStreamRetries = 0;
-            return stream;
-        } catch (ConnectException e) {
-            getStreamRetries++;
-            return makeGetStream(url);
-        }
+        return new ByteArrayInputStream(image);
     }
 
     public static ArrayList<Mod> getAllMods() {
-        return modsCache;
-    }
-
-    private static void copyFile(File file, File to) throws IOException {
-        try (InputStream in = new BufferedInputStream(Files.newInputStream(file.toPath()));
-             OutputStream out = new BufferedOutputStream(Files.newOutputStream(to.toPath()))) {
-            byte[] buffer = new byte[1024];
-            int lengthRead;
-            while ((lengthRead = in.read(buffer)) > 0) {
-                out.write(buffer, 0, lengthRead);
-                out.flush();
-            }
-        }
-    }
-
-    public static void download(Mod mod, DownloadProgressRunnable runnable) {
-        download(mod, runnable, PublicValues.tldUserPath + File.separator + "Mods", true);
-    }
-
-    public static void download(Mod mod, DownloadProgressRunnable runnable, String downloadPath, boolean addToMyMods) {
-        new Thread(() -> {
-            try {
-                downloadSingleThreaded(mod, runnable, downloadPath, addToMyMods);
-            } catch (IOException e) {
-                logger.warning("Download failed for " + mod.Name + ": " + e.getMessage());
-            }
-        }).start();
-    }
-
-    public static void downloadSingleThreaded(Mod mod, DownloadProgressRunnable runnable, String downloadPath, boolean addToMyMods) throws IOException {
-        File tmpdir = new File(System.getProperty("java.io.tmpdir"));
-        boolean isZip = mod.Link.toLowerCase().endsWith(".zip");
-        // Download into a name distinct from mod.FileName: for zip mods, mod.FileName is the
-        // name of the FILE INSIDE the archive (e.g. "SimpleUIGaugeMod.dll"), not the archive
-        // itself, so writing/deleting the temp download under mod.FileName can collide with -
-        // and delete - the file the archive just extracted into downloadPath.
-        File tempDownload = new File(tmpdir, "download_" + mod.FileName + (isZip ? ".zip" : ""));
-        try (BufferedInputStream in = new BufferedInputStream(new URL(mod.Link).openStream());
-             FileOutputStream fileOutputStream = new FileOutputStream(tempDownload)) {
-            URL url = new URL(mod.Link);
-            URLConnection con = url.openConnection();
-            int size = con.getContentLength();
-            byte[] dataBuffer = new byte[1024];
-            int bytesRead;
-            double sumCount = 0.0;
-            while ((bytesRead = in.read(dataBuffer, 0, 1024)) != -1) {
-                fileOutputStream.write(dataBuffer, 0, bytesRead);
-                sumCount += bytesRead;
-                runnable.run(sumCount / size * 100.0);
-            }
-            fileOutputStream.close();
-            if (addToMyMods) addModToMyMods(mod);
-            if (isZip) {
-                try (ZipFile zipFile = new ZipFile(tempDownload)) {
-                    zipFile.extractAll(downloadPath);
-                }
-                logger.info("Unzipped " + mod.FileName + " to " + downloadPath);
-            } else {
-                logger.info("Copying " + mod.FileName + " to " + new File(downloadPath, mod.FileName).getAbsolutePath());
-                copyFile(tempDownload, new File(downloadPath, mod.FileName));
-            }
-            tempDownload.delete();
-            if (addToMyMods) Events.triggerEvent(TLDWREvents.DOWNLOAD_FINISHED.getName());
-        } catch (IOException e) {
-            PublicValues.logException("Failed to download mod: " + mod.Name, e);
-            JOptionPane.showMessageDialog(null, "Failed to download mod: " + mod.Name + "\n" + e);
-            throw e;
-        }
-    }
-
-    public static ArrayList<Mod> getInstalledMods() throws IOException {
-        ArrayList<Mod> mods = new ArrayList<>();
-        JsonArray modsArray = configLoad().getAsJsonArray("Mods");
-        for (int i = 0; i < modsArray.size(); i++) {
-            mods.add(gson.fromJson(modsArray.get(i), Mod.class));
-        }
-        logger.info("Getting installed mods");
-        return mods;
-    }
-
-    public static void reloadMods() throws ConnectionPendingException {
-        if (customRetries > 4) throw new ConnectionPendingException();
-
-        logger.info("Reloading mods");
-        modsCache.clear();
-        modPacksCache.clear();
-
-        OkHttpClient client = PublicValues.client;
-        client.setRetryOnConnectionFailure(true);
-
-        try {
-            Request request = new Request.Builder()
-                    .url(repositoryUrl + "/" + modlist)
-                    .build();
-
-            JsonArray modArray = JsonParser.parseString(
-                    client.newCall(request).execute().body().string()
-            ).getAsJsonObject().getAsJsonArray("Mods");
-
-            for (int i = 0; i < modArray.size(); i++) {
-                modsCache.add(gson.fromJson(modArray.get(i), Mod.class));
-            }
-
-            request = request.newBuilder().url(modPackRepositoryUrl + modPackList).build();
-
-            JsonArray packArray = JsonParser.parseString(
-                    client.newCall(request).execute().body().string()
-            ).getAsJsonObject().getAsJsonArray("Mods");
-
-            for (int i = 0; i < packArray.size(); i++) {
-                modPacksCache.add(gson.fromJson(packArray.get(i), Mod.class));
-            }
-
-            customRetries = 0;
-        } catch (ConnectException e) {
-            logger.warning("Connect exception while reloading mods. Retrying...");
-            customRetries++;
-            reloadMods();
-        } catch (IOException e) {
-            PublicValues.logException("Failed to fetch mods", e);
-            JOptionPane.showMessageDialog(null, "Failed to fetch mods");
-        }
-    }
-
-    public static int getAmountOfModsInCategory(String categoryName) {
-        return (int) getAllMods().stream().filter(m -> m.Category.equals(categoryName)).count();
-    }
-
-    public static ArrayList<Mod> getModsInCategory(int offset, int limit, String categoryName) {
-        ArrayList<Mod> filtered = new ArrayList<>();
-        for (Mod mod : getAllMods()) {
-            if (mod.Category.equals(categoryName)) filtered.add(mod);
-        }
-        if (filtered.isEmpty() || offset < 0 || limit < 1 || offset >= filtered.size()) return new ArrayList<>();
-        return new ArrayList<>(filtered.subList(offset, Math.min(offset + limit, filtered.size())));
-    }
-
-    public static ArrayList<Mod> getInstalledMods(int offset, int limit) throws IOException {
-        ArrayList<Mod> installedMods = getInstalledMods();
-        if (installedMods.isEmpty() || offset < 0 || limit < 1 || offset >= installedMods.size()) return new ArrayList<>();
-        return new ArrayList<>(installedMods.subList(offset, Math.min(offset + limit, installedMods.size())));
-    }
-
-    public static ArrayList<Mod> getMods(int offset, int limit) {
-        if (modsCache.isEmpty() || offset < 0 || limit < 1 || offset >= modsCache.size()) return new ArrayList<>();
-        return new ArrayList<>(modsCache.subList(offset, Math.min(offset + limit, modsCache.size())));
+        return new ArrayList<>(database.mods);
     }
 
     public static ArrayList<Mod> getAllModPacks() {
-        return modPacksCache;
+        return new ArrayList<>(database.modPacks);
     }
 
-    public static void deleteModPackFolder(File path) {
-        File[] files = path.listFiles();
-        if (files == null) return;
-        for (File file : files) {
-            if (file.isDirectory()) deleteModPackFolder(file);
-            else file.delete();
+    public static ArrayList<Mod> getMods(int offset, int limit) {
+        return page(database.mods, offset, limit);
+    }
+
+    public static ArrayList<Mod> getModsInCategory(int offset, int limit, String category) {
+        return page(inCategory(category), offset, limit);
+    }
+
+    public static int getAmountOfModsInCategory(String category) {
+        return inCategory(category).size();
+    }
+
+    private static List<Mod> inCategory(String category) {
+        return database.mods.stream().filter(m -> m.Category.equals(category)).collect(Collectors.toList());
+    }
+
+    private static ArrayList<Mod> page(List<Mod> mods, int offset, int limit) {
+        if (offset < 0 || limit < 1 || offset >= mods.size()) return new ArrayList<>();
+        return new ArrayList<>(mods.subList(offset, Math.min(offset + limit, mods.size())));
+    }
+
+    public static ArrayList<Mod> getInstalledMods() {
+        return new ArrayList<>(installed.all());
+    }
+
+    public static ArrayList<Mod> getInstalledMods(int offset, int limit) {
+        return page(installed.all(), offset, limit);
+    }
+
+    public static boolean isInstalled(Mod mod) {
+        return installed.contains(mod);
+    }
+
+    /** @return The latest versions of all installed mods that are outdated */
+    public static ArrayList<Mod> checkForModUpdates() {
+        ArrayList<Mod> updates = new ArrayList<>();
+        for (Mod mod : database.mods) {
+            if (installed.isOutdated(mod)) updates.add(mod);
+        }
+        logger.info("Mods with updates: " + updates.size());
+        return updates;
+    }
+
+    public static void removeModFromMyMods(Mod mod) throws IOException {
+        installed.remove(mod);
+    }
+
+    /** Installs a mod and everything it needs */
+    private static synchronized void install(Mod mod, Path folder, DownloadProgressRunnable progress,
+                                             boolean addToMyMods, Set<String> done) throws IOException {
+        if (!done.add(mod.Id)) return;
+        for (String id : mod.Dependencies) {
+            Mod dependency = database.byId(id);
+            if (dependency == null) throw new IOException(mod.Name + " needs a mod that is missing: " + id);
+            install(dependency, folder, p -> {}, addToMyMods, done);
+        }
+
+        new Installer(path -> Http.getFile(DATABASE_URL + path).byteStream()).install(mod, folder, progress);
+        if (addToMyMods) installed.add(mod);
+        logger.info("Installed " + mod.Name + " into " + folder);
+    }
+
+    private static void installAsMyMod(Mod mod, DownloadProgressRunnable progress, Runnable onFailure) {
+        try {
+            install(mod, Paths.get(PublicValues.tldUserPath, "Mods"), progress, true, new HashSet<>());
+            SwingUtilities.invokeLater(() -> Events.triggerEvent(TLDWREvents.DOWNLOAD_FINISHED.getName()));
+        } catch (IOException e) {
+            PublicValues.logException("Failed to download mod: " + mod.Name, e);
+            SwingUtilities.invokeLater(onFailure);
+            showMessage("Failed to download mod: " + mod.Name + "\n" + e.getMessage());
+        }
+    }
+
+    public static void download(Mod mod, DownloadProgressRunnable progress) {
+        download(mod, progress, () -> {});
+    }
+
+    public static void download(Mod mod, DownloadProgressRunnable progress, Runnable onFailure) {
+        new Thread(() -> installAsMyMod(mod, progress, onFailure), "Mod download").start();
+    }
+
+    /** Has to be called from a background thread */
+    public static void executeUpdate(Mod mod, JProgressBar progress) {
+        SwingUtilities.invokeLater(() -> progress.setMaximum(100));
+        installAsMyMod(mod, p -> SwingUtilities.invokeLater(() -> progress.setValue((int) p)), () -> {});
+    }
+
+    /** Writes the modpack as a list of file names into the Modpacks folder */
+    public static Path saveModPack(Mod pack) throws IOException {
+        StringBuilder list = new StringBuilder();
+        for (String id : pack.ModIds) {
+            Mod mod = database.byId(id);
+            if (mod != null) list.append(mod.FileName).append('\n');
+        }
+        Path file = Paths.get(PublicValues.tldUserPath, "Modpacks", pack.FileName);
+        Files.createDirectories(file.getParent());
+        TextFiles.write(file, list.toString());
+        return file;
+    }
+
+    private static Mod findByFileName(String name) {
+        for (Mod mod : database.mods) {
+            for (String file : mod.Installs) {
+                if (file.equalsIgnoreCase(name)) return mod;
+            }
+        }
+        return null;
+    }
+
+    public static void runWithModPack(String txtPath, DownloadProgressRunnable callback) {
+        new Thread(() -> {
+            try {
+                Path modPack = Paths.get(PublicValues.tldUserPath, "Modpack");
+                // Only replaces the current modpack once every mod was downloaded
+                Path staging = Paths.get(PublicValues.tldUserPath, "Modpack.new");
+                Installer.delete(staging);
+                Files.createDirectories(staging);
+
+                Set<String> done = new HashSet<>();
+                int unavailable = 0;
+                for (String line : TextFiles.read(Paths.get(txtPath)).split("\\R")) {
+                    String name = line.trim();
+                    if (name.isEmpty()) continue;
+                    Mod mod = findByFileName(name);
+                    if (mod == null) unavailable++;
+                    else install(mod, staging, callback, false, done);
+                }
+
+                Installer.delete(modPack);
+                Files.move(staging, modPack);
+
+                SwingUtilities.invokeLater(() -> Events.triggerEvent(TLDWREvents.DOWNLOAD_FINISHED.getName()));
+                showMessage("Modpack download finished. Not available mods: " + unavailable);
+
+                Path temp = Paths.get(PublicValues.tldUserPath, "Mods", "temp");
+                Files.createDirectories(temp);
+                new File(temp.toFile(), "mp.dat").createNewFile();
+
+                startGame();
+            } catch (IOException e) {
+                PublicValues.logException("Failed to start game with modpack", e);
+                showMessage("Failed to start tld with modpack: " + e.getMessage());
+            }
+        }, "Modpack download").start();
+    }
+
+    private static void startGame() throws IOException {
+        String url = "steam://rungameid/1017180";
+        switch (PublicValues.osType) {
+            case Linux:
+                Runtime.getRuntime().exec(linuxLaunchCommand(url));
+                break;
+            case Windows:
+                Runtime.getRuntime().exec(new String[]{new File(PublicValues.steamPath, "steam.exe").getAbsolutePath(), url});
+                break;
+            default:
+                showMessage("Automatic launch isn't supported on this OS. Please start the game manually");
         }
     }
 
@@ -390,54 +273,7 @@ public class WorkshopAPI {
         return new String[]{new File(PublicValues.steamPath, "steam.sh").getAbsolutePath(), url};
     }
 
-    public static void runWithModPack(String txtPath, DownloadProgressRunnable callback) {
-        new Thread(() -> {
-            try {
-                if (new File(PublicValues.tldUserPath, "Modpack").exists()) {
-                    deleteModPackFolder(new File(PublicValues.tldUserPath, "Modpack"));
-                }
-                new File(PublicValues.tldUserPath, "Modpack").mkdir();
-
-                String[] mods = TextFiles.read(Paths.get(txtPath)).split("\\R");
-
-                int unavailableMods = 0;
-                for (String mod : mods) {
-                    if (mod.isEmpty()) continue;
-                    boolean found = false;
-                    for (Mod listedMod : getAllMods()) {
-                        if (listedMod.FileName.equals(mod)) {
-                            downloadSingleThreaded(listedMod, callback,
-                                    new File(PublicValues.tldUserPath, "Modpack").getAbsolutePath(), false);
-                            found = true;
-                            break;
-                        }
-                    }
-                    if (!found) unavailableMods++;
-                }
-
-                Events.triggerEvent(TLDWREvents.DOWNLOAD_FINISHED.getName());
-                JOptionPane.showMessageDialog(null, "Modpack download finished. Not available mods: " + unavailableMods);
-
-                new File(PublicValues.tldUserPath + File.separator + "Mods" + File.separator + "temp").mkdir();
-                new File(PublicValues.tldUserPath + File.separator + "Mods" + File.separator + "temp" + File.separator + "mp.dat").createNewFile();
-
-                switch (PublicValues.osType) {
-                    case Linux:
-                        Runtime.getRuntime().exec(linuxLaunchCommand("steam://rungameid/1017180"));
-                        break;
-                    case Windows:
-                        Runtime.getRuntime().exec(new String[]{
-                                new File(PublicValues.steamPath, "steam.exe").getAbsolutePath(),
-                                "steam://rungameid/1017180"
-                        });
-                        break;
-                    default:
-                        JOptionPane.showMessageDialog(null, "Automatic launch isn't supported on this OS. Please start the game manually");
-                }
-            } catch (IOException e) {
-                PublicValues.logException("Failed to start game with modpack", e);
-                JOptionPane.showMessageDialog(null, "Failed to start tld with modpack: " + e.getMessage());
-            }
-        }, "Modpack download").start();
+    private static void showMessage(String message) {
+        SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(null, message));
     }
 }

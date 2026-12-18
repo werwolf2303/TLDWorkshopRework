@@ -38,7 +38,7 @@ public class JImagePanel extends JPanel {
 
     void refresh() {
         try {
-            if(recalculate == null) {
+            if(recalculate == null && imagebytes != null) {
                 image = ImageIO.read(new ByteArrayInputStream(imagebytes));
             }
         } catch (IOException ex) {
@@ -54,6 +54,12 @@ public class JImagePanel extends JPanel {
             throw new RuntimeException(ex);
         }
         refresh();
+    }
+
+    public void clear() {
+        imagebytes = null;
+        image = null;
+        repaint();
     }
 
     private void drawImage(Graphics graphics2D, BufferedImage image) {

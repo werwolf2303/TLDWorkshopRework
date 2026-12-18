@@ -41,17 +41,12 @@ public class SettingsFrame {
         checkModUpdatesButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                try {
-                    ArrayList<WorkshopAPI.Mod> modsWithUpdates = WorkshopAPI.checkForModUpdates();
-                    if (modsWithUpdates.isEmpty()) {
-                        JOptionPane.showMessageDialog(null, "No updates available");
-                        return;
-                    }
-                    new UpdateModsFrame().showIt(modsWithUpdates);
-                } catch (IOException ex) {
-                    PublicValues.logException("Failed to check for updates", ex);
-                    JOptionPane.showMessageDialog(null, "Failed to check for updates");
+                ArrayList<WorkshopAPI.Mod> modsWithUpdates = WorkshopAPI.checkForModUpdates();
+                if (modsWithUpdates.isEmpty()) {
+                    JOptionPane.showMessageDialog(null, "No updates available");
+                    return;
                 }
+                new UpdateModsFrame().showIt(modsWithUpdates);
             }
         });
 
@@ -77,12 +72,7 @@ public class SettingsFrame {
         ((DefaultTableModel) information.getModel()).addRow(new Object[]{""});
         ((DefaultTableModel) information.getModel()).addRow(new Object[]{"Total mods on the Workshop: " + (WorkshopAPI.getAllMods().size())});
         ((DefaultTableModel) information.getModel()).addRow(new Object[]{""});
-        try {
-            ((DefaultTableModel) information.getModel()).addRow(new Object[]{"Installed mods: " + (WorkshopAPI.getInstalledMods().size())});
-        } catch (IOException e) {
-            PublicValues.logException("Failed loading installed mods count", e);
-            JOptionPane.showMessageDialog(null, "Failed to load installed mods");
-        }
+        ((DefaultTableModel) information.getModel()).addRow(new Object[]{"Installed mods: " + (WorkshopAPI.getInstalledMods().size())});
         information.setShowGrid(false);
         information.setShowHorizontalLines(false);
         information.setShowVerticalLines(false);

@@ -14,7 +14,8 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseListener;
 import java.awt.font.TextAttribute;
 import java.io.IOException;
-import java.net.MalformedURLException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.Map;
 
 public class ModDisplayModule extends JPanel {
@@ -178,25 +179,22 @@ public class ModDisplayModule extends JPanel {
     }
 
     public void download() {
-        modImage.setVisible(false);
-        modName.setVisible(false);
-        modVersion.setVisible(false);
-        modAuthor.setVisible(false);
-        modDate.setVisible(false);
-        modDescription.setVisible(false);
-        progressBar.setVisible(true);
+        setDownloading(true);
 
-        WorkshopAPI.download(mod, new WorkshopAPI.DownloadProgressRunnable() {
-            @Override
-            public void run(double percentage) {
-                SwingUtilities.invokeLater(new Runnable() {
-                    @Override
-                    public void run() {
-                        progressBar.setValue((int) percentage);
-                    }
-                });
-            }
-        });
+        WorkshopAPI.download(mod,
+                percentage -> SwingUtilities.invokeLater(() -> progressBar.setValue((int) percentage)),
+                () -> setDownloading(false));
+    }
+
+    private void setDownloading(boolean downloading) {
+        modImage.setVisible(!downloading);
+        modName.setVisible(!downloading);
+        modVersion.setVisible(!downloading);
+        modAuthor.setVisible(!downloading);
+        modDate.setVisible(!downloading);
+        modDescription.setVisible(!downloading);
+        progressBar.setValue(0);
+        progressBar.setVisible(downloading);
     }
 
     @Override
@@ -208,34 +206,24 @@ public class ModDisplayModule extends JPanel {
         }
     }
 
+    private static final ExecutorService imageLoader = Executors.newFixedThreadPool(4, task -> {
+        Thread thread = new Thread(task, "Image loader");
+        thread.setDaemon(true);
+        return thread;
+    });
+
     public static ModDisplayModule init(WorkshopAPI.Mod mod, Color backgroundColor, boolean disableExtendedFrame, boolean singleClick, boolean isModPacks) {
         ModDisplayModule module = new ModDisplayModule(backgroundColor, singleClick, isModPacks);
         module.modDescription.setText("<body style='font-size:9px'>" + mod.Description + "<br>");
-        Thread imageLoadingThread = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                if(mod.PictureLink.endsWith("/")) {
-                    try {
-                        module.modImage.setImage(WorkshopAPI.getImageStream("https://gitlab.com/KolbenLP/WorkshopTLDMods/-/raw/WorkshopDatabase8.6/picture/Bild_2023-03-18_174359456.png"));
-                    }catch (IOException ioe) {
-                        PublicValues.logException("Failed loading fallback mod image", ioe);
-                    }
-                    return;
-                }
+        if (mod.PictureLink != null && !mod.PictureLink.isEmpty()) {
+            imageLoader.execute(() -> {
                 try {
                     module.modImage.setImage(WorkshopAPI.getImageStream(mod.PictureLink));
-                } catch (MalformedURLException me) {
-                    try {
-                        module.modImage.setImage(WorkshopAPI.getImageStream("https://gitlab.com/KolbenLP/WorkshopTLDMods/-/raw/WorkshopDatabase8.6/picture/Bild_2023-03-18_174359456.png"));
-                    }catch (IOException ioe) {
-                        PublicValues.logException("Failed loading fallback mod image", ioe);
-                    }
                 } catch (IOException e) {
                     PublicValues.logException("Failed loading mod image", e);
                 }
-            }
-        });
-        imageLoadingThread.start();
+            });
+        }
         module.modName.setText(mod.Name);
         module.modVersion.setText(mod.Version);
         module.modAuthor.setText(mod.Author);

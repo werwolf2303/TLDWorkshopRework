@@ -1,5 +1,6 @@
 package de.werwolf2303.tldwr;
 
+import de.werwolf2303.tldwr.http.RateLimitInterceptor;
 import de.werwolf2303.tldwr.utils.TextFiles;
 import com.jtattoo.plaf.luna.LunaLookAndFeel;
 import com.squareup.okhttp.OkHttpClient;
@@ -37,6 +38,7 @@ public class Initiator {
         }
 
         PublicValues.client = new OkHttpClient();
+        PublicValues.client.interceptors().add(new RateLimitInterceptor());
         logger.info("Initialized http client");
 
         if(new TLDPatcher().needPatching()) {

@@ -77,107 +77,30 @@ public class MyModsFrame {
         itemsPerPage.addChangeListener(new ChangeListener() {
             @Override
             public void stateChanged(ChangeEvent e) {
-                if (((int) itemsPerPage.getValue()) == 0) itemsPerPage.setValue(1);
-                if (((int) itemsPerPage.getValue()) >= 998) itemsPerPage.setValue(998);
-
-                currentPageNumber = 1;
-                try {
-                    currentPage.setText("Page: " + currentPageNumber + "/" + (Math.round(Float.parseFloat(String.valueOf((WorkshopAPI.getInstalledMods().size() / (int) itemsPerPage.getValue()) + 1)))));
-                } catch (IOException ex) {
-                    PublicValues.logException("Failed to update page info", ex);
-                    JOptionPane.showMessageDialog(null, "Failed to update page info");
-                }
-                modDisplay.removeMods();
-                try {
-                    for (WorkshopAPI.Mod mod : WorkshopAPI.getInstalledMods(currentPageNumber - 1, (int) itemsPerPage.getValue())) {
-                        modDisplay.addMod(mod, true);
-                    }
-                } catch (IOException ex) {
-                    PublicValues.logException("Failed to display installed mods", ex);
-                    JOptionPane.showMessageDialog(null, "Failed to display mods");
-                }
+                if (((int) itemsPerPage.getValue()) < 1) itemsPerPage.setValue(1);
+                if (((int) itemsPerPage.getValue()) > 998) itemsPerPage.setValue(998);
+                showPage(1);
             }
         });
 
         refreshButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                modDisplay.removeMods();
-
-                WorkshopAPI.reloadMods();
-
-                try {
-                    for (WorkshopAPI.Mod mod : WorkshopAPI.getInstalledMods((currentPageNumber - 1) * (int) itemsPerPage.getValue(), (int) itemsPerPage.getValue())) {
-                        modDisplay.addMod(mod, true);
-                    }
-                } catch (IOException ex) {
-                    PublicValues.logException("Failed to display installed mods", ex);
-                    JOptionPane.showMessageDialog(null, "Failed to display mods");
-                }
-
-                modDisplay.modRefreshRespectSize();
-
-                contentPanel.revalidate();
-                contentPanel.repaint();
+                showPage(currentPageNumber);
             }
         });
 
         pageNextButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                try {
-                    if (currentPageNumber + 1 > (Math.round(Float.parseFloat(String.valueOf((WorkshopAPI.getInstalledMods().size() / (int) itemsPerPage.getValue()) + 1))))) {
-                        return;
-                    }
-                } catch (IOException ex) {
-                    PublicValues.logException("Failed to calculate next page", ex);
-                    JOptionPane.showMessageDialog(null, "Failed to calculate max forward number");
-                }
-                currentPageNumber++;
-                try {
-                    currentPage.setText("Page: " + currentPageNumber + "/" + (Math.round(Float.parseFloat(String.valueOf((WorkshopAPI.getInstalledMods().size() / (int) itemsPerPage.getValue()) + 1)))));
-                } catch (IOException ex) {
-                    PublicValues.logException("Failed to update page info", ex);
-                    JOptionPane.showMessageDialog(null, "Failed to update page info");
-                }
-                modDisplay.removeMods();
-                try {
-                    for (WorkshopAPI.Mod mod : WorkshopAPI.getInstalledMods((currentPageNumber - 1) * (int) itemsPerPage.getValue(), (int) itemsPerPage.getValue())) {
-                        modDisplay.addMod(mod, true);
-                    }
-                } catch (IOException ex) {
-                    PublicValues.logException("Failed to display installed mods", ex);
-                    JOptionPane.showMessageDialog(null, "Failed to display mods");
-                }
-
-                modDisplay.modRefreshRespectSize();
+                showPage(currentPageNumber + 1);
             }
         });
 
         pagePreviousButton.addActionListener(new ActionListener() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                if (currentPageNumber - 1 < 1) {
-                    return;
-                }
-                currentPageNumber--;
-                try {
-                    currentPage.setText("Page: " + currentPageNumber + "/" + (Math.round(Float.parseFloat(String.valueOf((WorkshopAPI.getInstalledMods().size() / (int) itemsPerPage.getValue()) + 1)))));
-                } catch (IOException ex) {
-                    PublicValues.logException("Failed to update page info", ex);
-                    JOptionPane.showMessageDialog(null, "Failed to update page info");
-                }
-                modDisplay.removeMods();
-                try {
-                    for (WorkshopAPI.Mod mod : WorkshopAPI.getInstalledMods(currentPageNumber - 1, (int) itemsPerPage.getValue())) {
-                        modDisplay.addMod(mod, true);
-                    }
-                } catch (IOException ex) {
-                    PublicValues.logException("Failed to display installed mods", ex);
-                    JOptionPane.showMessageDialog(null, "Failed to display mods");
-                }
-
-                modDisplay.modRefreshRespectSize();
+                showPage(currentPageNumber - 1);
             }
         });
 
@@ -229,6 +152,19 @@ public class MyModsFrame {
     };
 
 
+    private void showPage(int page) {
+        int perPage = Math.max(1, (int) itemsPerPage.getValue());
+        int pages = Math.max(1, (WorkshopAPI.getInstalledMods().size() + perPage - 1) / perPage);
+        currentPageNumber = Math.min(Math.max(page, 1), pages);
+        currentPage.setText("Page: " + currentPageNumber + "/" + pages);
+
+        modDisplay.removeMods();
+        for (WorkshopAPI.Mod mod : WorkshopAPI.getInstalledMods((currentPageNumber - 1) * perPage, perPage)) {
+            modDisplay.addMod(mod, true);
+        }
+        modDisplay.modRefreshRespectSize();
+    }
+
     public JPanel getContentPanel() {
         return contentPanel;
     }
@@ -237,28 +173,7 @@ public class MyModsFrame {
     public void showIt() {
         if (PublicValues.lastHighlightedMod != null) lastHighlightedModBackup = PublicValues.lastHighlightedMod;
 
-        //List mods
-        modDisplay.removeMods();
-
-        currentPageNumber = 1;
-
-        try {
-            currentPage.setText("Page: " + currentPageNumber + "/" + (Math.round(Float.parseFloat(String.valueOf((WorkshopAPI.getInstalledMods().size() / (int) itemsPerPage.getValue()) + 1)))));
-        } catch (IOException ex) {
-            PublicValues.logException("Failed to update page info", ex);
-            JOptionPane.showMessageDialog(null, "Failed to update page info");
-            return;
-        }
-
-        try {
-            for (WorkshopAPI.Mod mod : WorkshopAPI.getInstalledMods((currentPageNumber - 1) * (int) itemsPerPage.getValue(), (int) itemsPerPage.getValue())) {
-                modDisplay.addMod(mod, true);
-            }
-        } catch (IOException ex) {
-            PublicValues.logException("Failed to display installed mods", ex);
-            JOptionPane.showMessageDialog(null, "Failed to display mods");
-            return;
-        }
+        showPage(1);
 
         Events.subscribe(TLDWREvents.MOD_SELECTED.getName(), onModSelected);
         Events.subscribe(TLDWREvents.MOD_UNSELECTED.getName(), onModUnselected);

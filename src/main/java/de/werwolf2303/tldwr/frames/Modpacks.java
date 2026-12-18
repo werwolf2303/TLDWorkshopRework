@@ -165,17 +165,12 @@ public class Modpacks {
     }
 
     public void loadMods() {
-        try {
-            for (WorkshopAPI.Mod mod : WorkshopAPI.getInstalledMods()) {
+        for (WorkshopAPI.Mod mod : WorkshopAPI.getInstalledMods()) {
                 JCheckBox checkBox = new JCheckBox(mod.FileName);
                 checkBox.setSelected(true);
                 modListTree.getModel().addElement(checkBox);
                 mods.put(mod.FileName, true);
             }
-        } catch (IOException e) {
-            PublicValues.logException("Failed to load installed mods", e);
-            JOptionPane.showMessageDialog(contentPanel, "Failed to load mods");
-        }
     }
 
     {
